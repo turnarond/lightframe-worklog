@@ -299,6 +299,20 @@ test('monthGridMon: 1 号为周一则首格即当月 1 日', () => {
   assert.equal(grid[0].inMonth, true);
 });
 
+test('monthGridMon: 日期选择器消费契约（对象字段，非 ISO 字符串）', () => {
+  const grid = M.monthGridMon(2026, 11, '2026-11-15');
+  assert.equal(grid.length, 42);
+  grid.forEach(function (cell) {
+    assert.equal(typeof cell, 'object');
+    assert.equal(typeof cell.dateStr, 'string');
+    assert.equal(typeof cell.day, 'number');
+    assert.equal(typeof cell.inMonth, 'boolean');
+    assert.equal(typeof cell.isToday, 'boolean');
+  });
+  // 旧代码 iso.split('-') 对对象会抛 TypeError，此断言锁定契约不回退
+  assert.throws(function () { grid[0].split('-'); }, TypeError);
+});
+
 test('formatDateCN: 短中文日期', () => {
   assert.equal(M.formatDateCN('2026-10-31'), '10月31日');
   assert.equal(M.formatDateCN('2026-01-05'), '1月5日');
