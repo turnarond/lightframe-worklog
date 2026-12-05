@@ -12,7 +12,7 @@
 
 设计依据见 [`doc/01-蓝图/产品规格-光影工作志.md`](./doc/01-蓝图/产品规格-光影工作志.md)，实施计划见 [`doc/03-设计/实施计划与迭代记录.md`](./doc/03-设计/实施计划与迭代记录.md)，桌面挂件设计稿见 [`doc/03-设计/挂件设计稿.md`](./doc/03-设计/挂件设计稿.md)。
 
-> 当前版本：**v2.12.0**（2026-11-22，发布可信度）。
+> 当前版本：**v2.12.1**（2026-12-05，日期选择器修复）。
 
 ---
 
@@ -27,7 +27,7 @@ npm start        # 启动应用
 
 | 命令 | 说明 |
 |---|---|
-| `npm test` | 跑单元/集成测试（168 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
+| `npm test` | 跑单元/集成测试（169 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
 | `npm run icon` | 重新生成 `assets/icon.png` |
 | `npm run dist` | 打包 Windows 便携版 `exe`（输出在 `dist/`） |
 
