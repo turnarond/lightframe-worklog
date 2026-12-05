@@ -786,13 +786,11 @@
     function paint() {
       title.textContent = vy + ' 年 ' + vm + ' 月';
       clear(grid);
-      monthCellsMonFirst(vy, vm).forEach(function (iso) {
-        var p = iso.split('-');
-        var muted = Number(p[0]) !== vy || Number(p[1]) !== vm;
-        var b = el('button', { type: 'button', class: 'dp-day' + (muted ? ' muted' : ''), text: String(Number(p[2])) });
-        if (iso === state.today) b.classList.add('today');
-        if (iso === currentISO) b.classList.add('sel');
-        b.addEventListener('click', function () { onPick(iso); closeDatePopover(); });
+      monthCellsMonFirst(vy, vm).forEach(function (cell) {
+        var b = el('button', { type: 'button', class: 'dp-day' + (cell.inMonth ? '' : ' muted'), text: String(cell.day) });
+        if (cell.isToday) b.classList.add('today');
+        if (cell.dateStr === currentISO) b.classList.add('sel');
+        b.addEventListener('click', function () { onPick(cell.dateStr); closeDatePopover(); });
         grid.appendChild(b);
       });
     }

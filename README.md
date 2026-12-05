@@ -12,7 +12,7 @@
 
 设计依据见 [`doc/01-蓝图/产品规格-光影工作志.md`](./doc/01-蓝图/产品规格-光影工作志.md)，实施计划见 [`doc/03-设计/实施计划与迭代记录.md`](./doc/03-设计/实施计划与迭代记录.md)，桌面挂件设计稿见 [`doc/03-设计/挂件设计稿.md`](./doc/03-设计/挂件设计稿.md)。
 
-> 当前版本：**v2.12.0**（2026-11-22，发布可信度）。
+> 当前版本：**v2.12.1**（2026-12-05，日期选择器修复）。
 
 ---
 
@@ -27,7 +27,7 @@ npm start        # 启动应用
 
 | 命令 | 说明 |
 |---|---|
-| `npm test` | 跑单元/集成测试（168 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
+| `npm test` | 跑单元/集成测试（169 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
 | `npm run icon` | 重新生成 `assets/icon.png` |
 | `npm run dist` | 打包 Windows 便携版 `exe`（输出在 `dist/`） |
 
@@ -41,11 +41,11 @@ npm start        # 启动应用
 
 > **当前安装包未做代码签名**，Windows SmartScreen 可能显示「未知发布者 / Unknown app」。点「更多信息」→「仍要运行」即可；这是未签名程序的系统提示，不代表安装包损坏。
 
-下载后建议校验 SHA-256（v2.12.0，安装包 113,866,864 字节，约 108.6 MiB）：
+下载后建议校验 SHA-256（v2.12.1，安装包 113,866,994 字节，约 108.6 MiB）：
 
 ```powershell
-Get-FileHash .\lightframe-worklog-setup-2.12.0.exe -Algorithm SHA256
-# 期望：8407731D8B2F88C7725A055B71F0A0BF8B8AC4F49B86019130235A3C397CAB84
+Get-FileHash .\lightframe-worklog-setup-2.12.1.exe -Algorithm SHA256
+# 期望：43546A7C56AA6615B9BA34F2EDD36A31DC24D063F49DC6082D8FB254BD69CD7E
 ```
 
 哈希不匹配时不要运行。代码签名方案见 `doc/05-运维/2026-11-21-SignPath代码签名接入.md`（当前暂缓）。
@@ -165,7 +165,7 @@ lightframe-worklog/
 
 ## 六、已验证（本机实测）
 
-- 单元/集成测试：`npm test` → **168 / 168 通过**（2026-11-22 实测）
+- 单元/集成测试：`npm test` → v2.12.0 历史实测 **168 / 168 通过**（2026-11-22）；v2.12.1 **169 / 169 通过**（2026-12-05，`release/v2.12.1` 实测，含新增日期对象契约测试）
 - 桌面实机：窗口标题渲染正常；三个 Tab 切换与数据聚合正常
 - 完整链路：添加任务 → 勾选完成 → 日报/周报聚合与实际盖章格式 → 删除 → 落盘为空，**无 console.error 与未捕获异常**
 - 速记小窗：唤起后输入框自动聚焦、分类沿用上次、`Enter` 经 IPC 真实落盘、`Esc` 关闭

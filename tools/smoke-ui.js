@@ -180,6 +180,12 @@ async function main() {
     if (Array.isArray(injected) && injected.length) console.log('页面异常:', injected.join(' | '));
     results['设置字段保留：字号缩放重启后不回退'] =
       await ev("document.getElementById('set-scale').value === '1.25'");
+    await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
+    await ev("document.querySelector('.task .date-trigger').click(); true");
+    results['日期选择器渲染 42 格'] =
+      await ev("document.querySelectorAll('.date-pop .dp-day').length === 42");
+    results['日期选择器可外部点击关闭'] =
+      await ev("(function(){var p=document.querySelector('.date-pop');if(!p)return false;document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));return !document.querySelector('.date-pop');})()");
     results['手柄已移除日/周快捷按钮'] =
       await ev("!document.getElementById('w-daily') && !document.getElementById('w-weekly')");
     results['手柄无横向溢出'] =
