@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 198/198 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 条单测） |
+| `npm test` | 208/208 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike8`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike9`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -118,7 +118,18 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 
 这验证了 IPC 可以分块工厂化：先抽窗口类（低耦合），后续可照此处理设置类、同步类、备份类 handler。
 
-## 十一、对 Phase 2 后续切片的建议
+## 十一、追加切片：应用类 IPC handler 整块工厂化
+
+第 8 个切片把 IPC 中的应用类 handler 整块抽出：
+
+- **切片**：`data:status` / `app:copy` / `app:quit` / `app:set-always-on-top` / `app:set-launch-at-login` / `app:set-hotkey` / `app:refresh` / `app:getVersion` / `app:checkUpdate` 九个 handler → `main/ipc-app.mjs`，导出 `registerAppIpc({ipcMain,app,clipboard,autoUpdater,getDataStatus,getSettings,applyAlwaysOnTop,applyLoginItem,applyHotkey,persistSettings,sendToMain})` 工厂。
+- **价值**：窗口类之后再验证一组 IPC 整块工厂化；设置类 handler 的"更新设置→应用→持久化→回传"模式被完整锁进单测，自动更新降级逻辑也可测。
+- **TDD**：新增 `src/ipcApp.test.js` 十条单测（注册完整性、状态/版本读取、copy 转换、quit、三个 set-* 持久化、hotkey 回传、checkUpdate 降级/触发、refresh），先红后绿，`npm test` 198 → 208 PASS。
+- **打包验证**：`dist-spike9` asar 含 `\main\ipc-app.mjs`，UI 烟测全 PASS。
+
+IPC 已从 32 个内联 handler 抽出 15 个（窗口类 6 + 应用类 9），剩余 17 个（数据 6 / 同步 4 / 备份 7）可照此模式继续。
+
+## 十二、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
