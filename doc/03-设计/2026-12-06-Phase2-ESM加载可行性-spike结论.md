@@ -49,18 +49,30 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 169/169 PASS |
+| `npm test` | 172/172 PASS（追加 timeUtils 三条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready |
-| 打包版 UI 烟测（便携包 `dist-spike`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike3`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
-## 五、对 Phase 2 后续切片的建议
+## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
-1. **采用 ESM 路线**：后续 `renderer.js` 的 DOM/UI/挂件/任务/日报周报/设置同步备份切片，以及 `main.js` 的窗口/托盘/提醒/IPC 切片，均可使用 `.mjs` + `import/export`，无需 UMD 全局。
-2. **保留 UMD 兼容层**：现有 `taskModel.js` / `report.js` 等 UMD 模块暂不急改，ESM 模块可直接读它们的 `window` 全局（已验证）。
-3. **module 为 deferred**：重组脚本加载顺序时，注意 module 在 `DOMContentLoaded` 前完成、晚于经典脚本解析；renderer 的 `init()` 挂在 `DOMContentLoaded`，时序安全。
-4. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测。
-5. **CSS 拆分另行处理**：CSS 不涉及 ESM，按 `index.html` 原顺序加载即可，避免层叠变化。
+spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖 renderer）：
+
+- **切片**：`main.js:94-106` 的 `pad2` / `todayString` / `hhmmString` → `main/timeUtils.mjs`（ESM 导出）。
+- **挂载**：`main.js` 用 `require('./main/timeUtils.mjs')` 同步引入。实测 Node 24 / Electron 45 内置 Node 支持 CommonJS `require(esm)`（`REQUIRE_OK`），无需改 `main.js` 的 CommonJS 形态或动态 `import()`。
+- **TDD**：新增 `src/timeUtils.test.js` 三条单测；先红（模块不存在，1 fail）后绿（169 → 172 PASS）。
+- **行数**：`main.js` 减少 14 行。
+
+**关键发现（打包白名单）**：首次打包烟测失败（CDP 页面未就绪），根因是 `package.json` 的 `build.files` 白名单不含 `main/**/*`，导致 `main/timeUtils.mjs` 未进 asar，启动 require 失败。已在 `build.files` 加入 `main/**/*`，重打包后 asar 含 `\main\timeUtils.mjs`，烟测全 PASS。**这是 Phase 2 后续所有新增目录必须留意的门禁点。**
+
+## 六、对 Phase 2 后续切片的建议
+
+1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
+2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
+3. **保留 UMD 兼容层**：现有 `taskModel.js` / `report.js` 等 UMD 模块暂不急改，ESM 模块可直接读它们的 `window` 全局（已验证）。
+4. **module 为 deferred**：重组脚本加载顺序时，注意 module 在 `DOMContentLoaded` 前完成、晚于经典脚本解析；renderer 的 `init()` 挂在 `DOMContentLoaded`，时序安全。
+5. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测。
+6. **CSS 拆分另行处理**：CSS 不涉及 ESM，按 `index.html` 原顺序加载即可，避免层叠变化。
 
 ## 六、边界与留档
 
