@@ -29,6 +29,7 @@ const { createSyncBridge } = require('./src/syncBridge.js');
 const { normalizeStartupSettings } = require('./src/startupSettings.js');
 const SyncCode = require('./src/syncCode.js');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
+const { createReminders } = require('./main/reminders.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -364,57 +365,6 @@ function notify(title, body) {
     new Notification({ title: title, body: body, icon: loadIcon() }).show();
   } catch (err) {
     console.warn('[notify] 通知失败：', err && err.message);
-  }
-}
-
-function completedCountOn(dateStr) {
-  return tasksCache.filter(function (task) {
-    return task && task.done && task.completedOn === dateStr;
-  }).length;
-}
-
-function checkReminders() {
-  if (!ready) return;
-
-  // 2.5.1：合并为单条「每日待办」，仅 17:00–21:59 每小时提醒一次，22:00 后停
-  const now = new Date();
-  const hour = now.getHours();
-  if (hour < 17 || hour >= 22) return;
-
-  const today = todayString();
-  const hourKey = today + '-' + String(hour);
-  const last = settings.lastReminded || (settings.lastReminded = {});
-  if (last.todoHour === hourKey) return; // 同一小时只提醒一次
-
-  const log = logsCache[today];
-  const logBlank = !log ||
-    (!String(log.progress || '').trim() &&
-      !String(log.issues || '').trim() &&
-      !String(log.plan || '').trim());
-
-  let dueToday = 0;
-  let highDue = 0;
-  let overdue = 0;
-  tasksCache.forEach(function (task) {
-    if (!task || task.done || task.deletedAt) return;
-    if (typeof task.dueDate !== 'string') return;
-    if (task.dueDate === today) {
-      dueToday += 1;
-      if (task.priority === 'high') highDue += 1;
-    } else if (task.dueDate < today) {
-      overdue += 1;
-    }
-  });
-
-  if (logBlank || dueToday + overdue > 0) {
-    const parts = [];
-    if (dueToday + overdue > 0) {
-      parts.push('今日到期 ' + dueToday + ' 项（高优 ' + highDue + '），逾期 ' + overdue + ' 项');
-    }
-    if (logBlank) parts.push('日报还没写');
-    notify('每日待办提醒', parts.join('；'));
-    last.todoHour = hourKey;
-    persistSettings();
   }
 }
 
@@ -857,6 +807,15 @@ async function bootstrap() {
 
   ready = true;
 
+  const reminders = createReminders({
+    isReady: () => ready,
+    getSettings: () => settings,
+    getTasks: () => tasksCache,
+    getLogs: () => logsCache,
+    notify: notify,
+    persistSettings: persistSettings
+  });
+
   registerIpc();
   createMainWindow();
   // 渲染层订阅 sync:status 后再推送「上次同步时间」，避免事件在订阅前发出被丢弃
@@ -875,8 +834,8 @@ async function bootstrap() {
   createTray();
   applyAllSettings();
 
-  setTimeout(checkReminders, 5000);
-  reminderTimer = setInterval(checkReminders, REMINDER_INTERVAL);
+  setTimeout(reminders.check, 5000);
+  reminderTimer = setInterval(reminders.check, REMINDER_INTERVAL);
 
   // 同步码：启动后补一次，随后每 30s 周期同步（本地改动另有 5s 防抖触发）
   setTimeout(runSync, 2000);
