@@ -1,0 +1,58 @@
+// 数据类 IPC handler（Phase 2 切片）：依赖注入工厂，状态通过 getter/setter 注入。
+export function registerDataIpc({
+  ipcMain, assertWritable, getTasks, setTasks, getLogs, setLogs,
+  getSettings, setSettings, saveTasks, saveLogs,
+  persistSettingsStrict, applyAllSettings, getSyncBridge
+}) {
+  ipcMain.handle('tasks:load', function () {
+    return getTasks();
+  });
+
+  ipcMain.handle('tasks:save', async function (_event, tasks) {
+    assertWritable('tasks');
+    const list = Array.isArray(tasks) ? tasks : [];
+    setTasks(list);
+    await saveTasks(list);
+    const bridge = getSyncBridge();
+    if (bridge) bridge.markDirty('tasks');
+    return true;
+  });
+
+  ipcMain.handle('logs:load', function () {
+    return getLogs();
+  });
+
+  ipcMain.handle('logs:save', async function (_event, logs) {
+    assertWritable('logs');
+    const next = logs && typeof logs === 'object' ? logs : {};
+    setLogs(next);
+    await saveLogs(next);
+    const bridge = getSyncBridge();
+    if (bridge) bridge.markDirty('daily_logs');
+    return true;
+  });
+
+  ipcMain.handle('settings:load', function () {
+    return getSettings();
+  });
+
+  ipcMain.handle('settings:save', async function (_event, next) {
+    assertWritable('settings');
+    const previous = getSettings();
+    const merged = Object.assign({}, previous, next || {});
+    // 壁纸穿透态已移除：清理历史 settings.json 里可能残留的废弃字段
+    merged.widget = Object.assign({}, merged.widget || {});
+    delete merged.widget.clickThrough;
+    setSettings(merged);
+    try {
+      await persistSettingsStrict();
+    } catch (err) {
+      setSettings(previous);
+      throw err;
+    }
+    applyAllSettings();
+    const bridge = getSyncBridge();
+    if (bridge) bridge.markDirty('prefs');
+    return getSettings();
+  });
+}

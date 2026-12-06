@@ -34,6 +34,7 @@ const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
 const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
 const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
+const { registerDataIpc } = require('./main/ipc-data.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -352,52 +353,21 @@ function assertWritable(kind) {
 
 // ---------- IPC ----------
 function registerIpc() {
-  ipcMain.handle('tasks:load', function () {
-    return tasksCache;
-  });
-
-  ipcMain.handle('tasks:save', async function (_event, tasks) {
-    assertWritable('tasks');
-    const list = Array.isArray(tasks) ? tasks : [];
-    tasksCache = list;
-    await stores.tasks.save(list);
-    if (syncBridge) syncBridge.markDirty('tasks');
-    return true;
-  });
-
-  ipcMain.handle('logs:load', function () {
-    return logsCache;
-  });
-
-  ipcMain.handle('logs:save', async function (_event, logs) {
-    assertWritable('logs');
-    logsCache = logs && typeof logs === 'object' ? logs : {};
-    await stores.logs.save(logsCache);
-    if (syncBridge) syncBridge.markDirty('daily_logs');
-    return true;
-  });
-
-  ipcMain.handle('settings:load', function () {
-    return settings;
-  });
-
-  ipcMain.handle('settings:save', async function (_event, next) {
-    assertWritable('settings');
-    const previous = settings;
-    const merged = Object.assign({}, settings, next || {});
-    // 壁纸穿透态已移除：清理历史 settings.json 里可能残留的废弃字段
-    merged.widget = Object.assign({}, merged.widget || {});
-    delete merged.widget.clickThrough;
-    settings = merged;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      settings = previous;
-      throw err;
-    }
-    applyAllSettings();
-    if (syncBridge) syncBridge.markDirty('prefs');
-    return settings;
+  // 数据类 IPC（tasks/logs/settings:load|save）见 main/ipc-data.mjs
+  registerDataIpc({
+    ipcMain: ipcMain,
+    assertWritable: assertWritable,
+    getTasks: () => tasksCache,
+    setTasks: (v) => { tasksCache = v; },
+    getLogs: () => logsCache,
+    setLogs: (v) => { logsCache = v; },
+    getSettings: () => settings,
+    setSettings: (v) => { settings = v; },
+    saveTasks: (list) => stores.tasks.save(list),
+    saveLogs: (logs) => stores.logs.save(logs),
+    persistSettingsStrict: persistSettingsStrict,
+    applyAllSettings: applyAllSettings,
+    getSyncBridge: () => syncBridge
   });
 
   ipcMain.handle('sync:apply', async function (_event, payload) {
