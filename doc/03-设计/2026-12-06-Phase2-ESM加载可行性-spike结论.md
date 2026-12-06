@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 183/183 PASS（timeUtils 3 + reminders 7 + tray 4 条单测） |
+| `npm test` | 188/188 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 5 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
-| `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘 `buildTrayMenu` 遗漏调用并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike5`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
+| 打包版 UI 烟测（便携包 `dist-spike6`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -86,7 +86,17 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 - **启动烟测抓到遗漏**：首次替换后 `smoke:boot` 失败——`ReferenceError: buildTrayMenu is not defined`，根因是 `applyAllSettings()` 中还有一处菜单重建调用（`main.js:301`）未在抽取时迁移。修复：main.js 定义 `makeTrayMenu()` 供 `initTray` 与 `applyAllSettings` 共用。**这验证了启动烟测是防止"抽取遗漏调用"的关键门禁，不能只靠单测。**
 - **打包验证**：`dist-spike5` asar 含 `\main\tray.mjs`，UI 烟测全 PASS。
 
-## 八、对 Phase 2 后续切片的建议
+## 八、追加切片：main.js 窗口配置纯函数（安全配置锁定）
+
+第 5 个切片抽窗口 options 构造：
+
+- **切片**：`main.js` 的 `WIDGET_SIZE` / `QUICK_ADD_SIZE` 常量与两处内联 `BrowserWindow` options → `main/window.mjs`，导出 `buildMainWindowOptions({iconPath,preloadPath,settings})` 与 `buildQuickAddOptions(...)` 纯函数。
+- **价值**：把安全敏感配置（`contextIsolation=true` / `nodeIntegration=false` / `sandbox=false`）与挂件行为（transparent/frame/skipTaskbar）锁进单测，防止手误改变导致安全退化或渲染降级。
+- **TDD**：新增 `src/windowConfig.test.js` 五条单测（尺寸、挂件行为、展开态、安全配置、速记窗），先红后绿，`npm test` 183 → 188 PASS。
+- **启动烟测再次抓错**：首次替换后 `node --check` 与 `smoke:boot` 均失败——`Identifier 'QUICK_ADD_SIZE' has already been declared`，根因是本地常量与 import 同名。删除两个本地常量声明后修复。**再次印证 `smoke:boot` 是抽取切片不可跳过的门禁。**
+- **打包验证**：`dist-spike6` asar 含 `\main\window.mjs`，UI 烟测全 PASS。
+
+## 九、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
