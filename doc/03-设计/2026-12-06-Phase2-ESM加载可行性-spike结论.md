@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 190/190 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 条单测） |
+| `npm test` | 198/198 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike7`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike8`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -107,7 +107,18 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 
 这验证了即使是最重的 IPC 块，也能先以"纯函数提取"方式渐进拆分，不必一次性搬迁全部 handler。
 
-## 十、对 Phase 2 后续切片的建议
+## 十、追加切片：窗口类 IPC handler 整块工厂化
+
+第 7 个切片把 IPC 中的窗口类 handler 整块抽出：
+
+- **切片**：`window:hide` / `window:show` / `widget:setExpanded` / `widget:setHeight` / `widget:resetPosition` / `app:open-tab` 六个 handler → `main/ipc-window.mjs`，导出 `registerWindowIpc({ipcMain,BrowserWindow,getMainWindow,showMainWindow,sendToMain,getSettings,getWorkArea,persistSettings})` 依赖注入工厂。
+- **价值**：这是 IPC 块中耦合最低的一组（只依赖窗口函数与状态 getter），整块工厂化后 6 个 handler 全部可单测，验证了"IPC handler 整块抽取"的模式，而不只是纯函数提取。
+- **TDD**：新增 `src/ipcWindow.test.js` 八条单测（注册完整性、hide/show、空操作、高度钳制、位置复位、open-tab 转发、窗口销毁边界），先红后绿，`npm test` 190 → 198 PASS。
+- **打包验证**：`dist-spike8` asar 含 `\main\ipc-window.mjs`，UI 烟测全 PASS。
+
+这验证了 IPC 可以分块工厂化：先抽窗口类（低耦合），后续可照此处理设置类、同步类、备份类 handler。
+
+## 十一、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
