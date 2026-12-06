@@ -32,6 +32,19 @@ export function buildMainWindowOptions({ iconPath, preloadPath, settings }) {
   };
 }
 
+// 按内容高度自适应时的钳制：与 main.js widget:setHeight 行为一致。
+export function clampWidgetHeight(h) {
+  return Math.max(360, Math.min(820, Math.round(Number(h) || 360)));
+}
+
+// 在主显示器工作区内居中，坐标不为负。
+export function centerInWorkArea(size, workArea) {
+  return {
+    x: Math.max(0, Math.round((workArea.width - size.width) / 2)),
+    y: Math.max(0, Math.round((workArea.height - size.height) / 2))
+  };
+}
+
 export function buildQuickAddOptions({ iconPath, preloadPath }) {
   return {
     width: QUICK_ADD_SIZE.width,

@@ -31,7 +31,7 @@ const SyncCode = require('./src/syncCode.js');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
 const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
-const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions, clampWidgetHeight, centerInWorkArea } = require('./main/window.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -619,7 +619,7 @@ function registerIpc() {
   // 2.5.1：按内容高度自适应窗口（绕过 resizable:false 限制）
   ipcMain.handle('widget:setHeight', function (_event, h) {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
-    const height = Math.max(360, Math.min(820, Math.round(Number(h) || 360)));
+    const height = clampWidgetHeight(h);
     const [w] = mainWindow.getSize();
     try {
       mainWindow.setResizable(true);
@@ -634,9 +634,8 @@ function registerIpc() {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const [w, h] = mainWindow.getSize();
     const area = screen.getPrimaryDisplay().workAreaSize;
-    const x = Math.max(0, Math.round((area.width - w) / 2));
-    const y = Math.max(0, Math.round((area.height - h) / 2));
-    try { mainWindow.setBounds({ x: x, y: y, width: w, height: h }); } catch (err) { /* 忽略 */ }
+    const pos = centerInWorkArea({ width: w, height: h }, area);
+    try { mainWindow.setBounds({ x: pos.x, y: pos.y, width: w, height: h }); } catch (err) { /* 忽略 */ }
     if (settings && settings.widget) {
       settings.widget.rect = null;
       persistSettings();
