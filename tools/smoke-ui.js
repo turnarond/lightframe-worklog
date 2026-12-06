@@ -31,6 +31,20 @@ const TASK = {
   updatedAt: Date.now(),
   deletedAt: null
 };
+const DONE_TASK = {
+  id: 'smoke-done-task',
+  title: 'UI 冒烟已完成任务',
+  category: '工作',
+  priority: 'low',
+  dueDate: '',
+  details: '',
+  done: true,
+  createdAt: new Date().toISOString(),
+  completedAt: new Date().toISOString(),
+  completedOn: localToday,
+  updatedAt: Date.now(),
+  deletedAt: null
+};
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = (promise, ms, label) => Promise.race([
@@ -139,7 +153,7 @@ async function main() {
     origTasks = await ev('window.api.loadTasks().then(function (t) { return JSON.stringify(t || []); })');
     origSettings = await ev('window.api.loadSettings().then(function (s) { return JSON.stringify(s || {}); })');
     console.log('STEP 原数据读取完成');
-    await ev('window.api.saveTasks([' + JSON.stringify(TASK) + ']).then(function () { return true; })');
+    await ev('window.api.saveTasks([' + JSON.stringify(TASK) + ',' + JSON.stringify(DONE_TASK) + ']).then(function () { return true; })');
     console.log('STEP 任务写入完成');
     // 预置一个非默认字号，验证渲染端合并器不会在重启后把它丢掉
     await ev("(async function(){var s=await window.api.loadSettings();s.widget=s.widget||{};s.widget.scale=1.25;s.widget.expanded=false;await window.api.saveSettings(s);return true;})()");
@@ -166,6 +180,8 @@ async function main() {
       await ev("document.body.classList.contains('ready')");
     results['有任务时任务列表正常渲染'] =
       await ev("document.querySelectorAll('#task-groups .task').length >= 1");
+    results['收起态今日任务列表可见'] =
+      await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display!=='none' && l.querySelectorAll('.w-task').length>=1 && l.offsetHeight>0;})()");
     results['行内截止日触发器已挂载'] =
       await ev("document.querySelectorAll('#task-groups .task .date-trigger').length >= 1");
     results['首屏 reveal 内容可见（未停在 opacity:0）'] =
@@ -180,12 +196,25 @@ async function main() {
     if (Array.isArray(injected) && injected.length) console.log('页面异常:', injected.join(' | '));
     results['设置字段保留：字号缩放重启后不回退'] =
       await ev("document.getElementById('set-scale').value === '1.25'");
+    await ev("document.getElementById('settings-modal').hidden = false; true");
+    await sleep(400);
+    results['设置关闭按钮命中区可容错外扩'] =
+      await ev("(function(){var b=document.getElementById('settings-close');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
+    await ev("document.getElementById('settings-modal').hidden = true; true");
     await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
     await ev("document.querySelector('.task .date-trigger').click(); true");
     results['日期选择器渲染 42 格'] =
       await ev("document.querySelectorAll('.date-pop .dp-day').length === 42");
     results['日期选择器可外部点击关闭'] =
       await ev("(function(){var p=document.querySelector('.date-pop');if(!p)return false;document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));return !document.querySelector('.date-pop');})()");
+    await ev("document.querySelector('.group-done summary').click(); true");
+    await sleep(200);
+    results['已完成分组可展开'] = await ev("document.querySelector('.group-done').open === true");
+    await ev("document.getElementById('tab-daily').click(); true");
+    await sleep(300);
+    await ev("document.getElementById('tab-task').click(); true");
+    await sleep(300);
+    results['已完成分组展开态跨重渲染保留'] = await ev("document.querySelector('.group-done').open === true");
     results['手柄已移除日/周快捷按钮'] =
       await ev("!document.getElementById('w-daily') && !document.getElementById('w-weekly')");
     results['手柄无横向溢出'] =
@@ -193,6 +222,18 @@ async function main() {
     console.log('拖拽诊断:', await ev("(function(){var h=document.getElementById('w-handle');var r=h.getBoundingClientRect();var y=r.top+r.height/2;var g={};for(var x=r.left+1;x<r.right;x+=2){var el=document.elementFromPoint(x,y);var cs=el?getComputedStyle(el):null;var k=(el?(el.id||el.className||el.tagName):'null')+' | '+(cs?cs.getPropertyValue('-webkit-app-region'):'?')+' | '+(cs?cs.cursor:'?');g[k]=(g[k]||0)+1;}return JSON.stringify(g);})()"));
     results['手柄显示手形的区域均可拖动'] = await ev("(function(){var h=document.getElementById('w-handle');var r=h.getBoundingClientRect();var y=r.top+r.height/2;var bad=0,total=0;for(var x=r.left+2;x<r.right-2;x+=2){var el=document.elementFromPoint(x,y);if(!el)continue;var cs=getComputedStyle(el);if(cs.cursor==='grab'||cs.cursor==='grabbing'){total++;if(cs.getPropertyValue('-webkit-app-region')!=='drag')bad++;}}return total>0&&bad===0;})()");
     results['手柄可拖区域占比不低于 40%'] = await ev("(function(){var h=document.getElementById('w-handle');var r=h.getBoundingClientRect();var y=r.top+r.height/2;var drag=0,total=0;for(var x=r.left+2;x<r.right-2;x+=2){var el=document.elementFromPoint(x,y);if(!el)continue;total++;if(getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag')drag++;}return total>0&&drag/total>=0.4;})()");
+    results['手柄有隐藏到托盘一键按钮且可点击'] = await ev("(function(){var b=document.getElementById('w-tray');if(!b)return false;var cs=getComputedStyle(b);return cs.getPropertyValue('-webkit-app-region')==='no-drag'&&b.getAttribute('aria-label')==='隐藏到托盘';})()");
+    results['更多菜单已移除隐藏到托盘项'] = await ev("!document.getElementById('w-hide') && !Array.prototype.some.call(document.querySelectorAll('#w-menu button'),function(b){return b.textContent.indexOf('隐藏到托盘')>=0;})");
+    await ev("document.getElementById('w-more').click(); true");
+    results['更多菜单可打开'] = await ev("document.getElementById('w-menu').hidden === false");
+    await ev("document.getElementById('w-settings').click(); true");
+    await sleep(300);
+    results['更多菜单设置入口可用'] = await ev("!document.getElementById('settings-modal').hidden");
+    await ev("document.getElementById('settings-close').click(); true");
+    results['设置关闭按钮可关闭设置'] = await ev("document.getElementById('settings-modal').hidden");
+    await ev("document.getElementById('w-more').click(); true");
+    await ev("document.getElementById('w-menu').click(); true");
+    results['更多菜单可关闭'] = await ev("document.getElementById('w-menu').hidden === true");
     results['收起态速记条默认单行'] =
       await ev("getComputedStyle(document.querySelector('.qa-controls')).display === 'none'");
     await ev("document.getElementById('qa-title').focus(); true");
@@ -217,8 +258,8 @@ async function main() {
     await sleep(800);
     results['托盘日报跳转自动展开并切 Tab'] =
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-daily').getAttribute('aria-selected') === 'true'");
-    results['展开态今日任务列表仍可见'] =
-      await ev("(function(){var t=document.getElementById('w-today');var b=document.getElementById('w-body');return !!t && getComputedStyle(b).display!=='none' && t.getBoundingClientRect().height>0;})()");
+    results['展开态挂件任务列表不重复渲染'] =
+      await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display==='none' && document.querySelectorAll('#task-groups .task').length>=1;})()");
     await ev("document.querySelector('#task-groups .task .del').click(); true");
     await sleep(500);
     results['删除后提供撤销入口'] = await ev("!!document.querySelector('.toast-action')");
@@ -239,6 +280,7 @@ async function main() {
     results['根字号随缩放变化（14px * 1.25 = 17.5px）'] =
       await ev("getComputedStyle(document.documentElement).fontSize === '17.5px'");
     results['字号缩放覆盖卡片标题'] = await ev("(function(){var r=document.documentElement;var n=document.querySelector('.card-title');if(!n)return false;r.style.setProperty('--w-scale','1');var a=parseFloat(getComputedStyle(n).fontSize);r.style.setProperty('--w-scale','1.25');var b=parseFloat(getComputedStyle(n).fontSize);return b>a;})()");
+    results['混合版任务行字号随缩放变化'] = await ev("(function(){var r=document.documentElement;var n=document.querySelector('.task .t');if(!n)return false;r.style.setProperty('--w-scale','1');var a=getComputedStyle(n).fontSize;r.style.setProperty('--w-scale','1.25');var b=getComputedStyle(n).fontSize;return a==='14px'&&b==='17.5px';})()");
     results['同步区输入框改为暖纸可见背景'] =
       await ev("(function(){var s=getComputedStyle(document.getElementById('sync-server'));return s.backgroundColor.indexOf('255, 255, 255, 0.14')<0;})()");
     results['账号体系 UI 已移除'] =
