@@ -80,7 +80,8 @@
     weekStart: '',
     addPriority: 'mid',
     viewDay: '',          // 唯一的「当前查看日」：驱动挂件列表、日历选中态与任务 Tab 筛选
-    weekAnchor: ''        // 收起态周视图的锚点（周一所在那周）
+    weekAnchor: '',       // 收起态周视图的锚点（周一所在那周）
+    doneGroupOpen: false  // 已完成分组开合状态，跨重渲染保留
   };
 
   var D = {};            // DOM 缓存
@@ -536,14 +537,23 @@
       items = def.key === 'done' ? TM.sortCompleted(items) : TM.sortTasks(items);
       shown += items.length;
 
-      var group = el('div', { class: 'group' });
-      group.appendChild(el('div', { class: 'group-head' }, [
+      var isDone = def.key === 'done';
+      var group = el(isDone ? 'details' : 'div', { class: 'group' + (isDone ? ' group-done' : '') });
+      var headChildren = [
         el('span', { class: 'mk ' + def.dot }),
         el('h2', { text: def.name }),
         el('span', { class: 'group-line' }),
         el('span', { class: 'group-count', text: String(items.length) })
-      ]));
+      ];
+      if (isDone) headChildren.push(el('span', { class: 'group-arrow', text: '›' }));
+      group.appendChild(el(isDone ? 'summary' : 'div', { class: 'group-head' }, headChildren));
       items.forEach(function (task) { group.appendChild(buildTaskRow(task)); });
+      if (isDone) {
+        group.open = state.doneGroupOpen;
+        group.addEventListener('toggle', function () {
+          state.doneGroupOpen = group.open;
+        });
+      }
       wrap.appendChild(group);
     });
 
@@ -933,6 +943,11 @@
       D['w-todayLabel'].textContent = (day === state.today) ? '今日任务' : (mmdd(day) + ' ' + weekdayOf(day) + ' 任务');
     }
     D['w-todayCount'].textContent = list.length ? '(' + list.length + ')' : '';
+    var MONTHS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+    var dayDate = new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
+    if (D['w-dateBig']) D['w-dateBig'].textContent = String(dayDate.getDate()).padStart(2, '0');
+    if (D['w-dateMeta']) D['w-dateMeta'].textContent = MONTHS[dayDate.getMonth()] + '月 · ' + weekdayOf(day);
+    if (D['w-dateCount']) D['w-dateCount'].textContent = String(list.length).padStart(2, '0') + ' 件';
     if (!list.length) {
       box.appendChild(el('p', { class: 'empty', text: (day === state.today) ? '今天还没有任务，在上方随手记一笔' : (mmdd(day) + ' 没有到期任务') }));
       return;
@@ -941,6 +956,7 @@
       var row = el('div', { class: 'w-task' });
       row.appendChild(el('span', { class: 'dot ' + task.priority }));
       row.appendChild(el('span', { class: 'wt', text: task.title }));
+      if (task.category) row.appendChild(el('span', { class: 'w-meta', text: task.category }));
       if (task.details && task.details.trim()) row.appendChild(el('span', { class: 'w-note', text: '📝' }));
       var edit = el('button', { type: 'button', class: 'w-edit', text: '✎' });
       edit.setAttribute('aria-label', '编辑任务：' + task.title);
@@ -1634,6 +1650,23 @@
 
     // 桌面挂件：手柄控件
     D['w-expand'].addEventListener('click', toggleExpand);
+    if (D['w-more'] && D['w-menu']) {
+      D['w-more'].addEventListener('click', function (event) {
+        event.stopPropagation();
+        D['w-menu'].hidden = !D['w-menu'].hidden;
+        D['w-more'].setAttribute('aria-expanded', String(!D['w-menu'].hidden));
+      });
+      D['w-menu'].addEventListener('click', function () {
+        D['w-menu'].hidden = true;
+        D['w-more'].setAttribute('aria-expanded', 'false');
+      });
+      document.addEventListener('click', function (event) {
+        if (D['w-menu'].hidden) return;
+        if (event.target.closest('.w-more-wrap')) return;
+        D['w-menu'].hidden = true;
+        D['w-more'].setAttribute('aria-expanded', 'false');
+      });
+    }
     D['w-hide'].addEventListener('click', function () {
       if (typeof bridge.hideWindow === 'function') { try { bridge.hideWindow(); } catch (e) { /* 忽略 */ } }
       // P2-#12：明确告知「还在跑，只是收进托盘」
@@ -1848,9 +1881,9 @@
       'cat-chips', 'cat-input', 'cat-add',
       'task-editor', 'te-title', 'te-category', 'te-priority', 'te-date', 'te-details',
       'te-save', 'te-cancel', 'te-delete', 'te-close', 'te-backdrop',
-      'w-handle', 'w-clock', 'w-expand', 'w-hide', 'w-quit', 'w-settings',
+      'w-handle', 'w-clock', 'w-expand', 'w-more', 'w-menu', 'w-hide', 'w-quit', 'w-settings',
       'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
-      'w-todayCount', 'w-tlist', 'w-panel',
+      'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
       'set-launch', 'set-tray', 'set-hotkey', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',
