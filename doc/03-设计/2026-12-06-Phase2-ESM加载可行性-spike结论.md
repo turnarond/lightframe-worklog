@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 172/172 PASS（追加 timeUtils 三条单测） |
+| `npm test` | 179/179 PASS（timeUtils 3 条 + reminders 7 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready |
-| 打包版 UI 烟测（便携包 `dist-spike3`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike4`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -65,7 +65,19 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 
 **关键发现（打包白名单）**：首次打包烟测失败（CDP 页面未就绪），根因是 `package.json` 的 `build.files` 白名单不含 `main/**/*`，导致 `main/timeUtils.mjs` 未进 asar，启动 require 失败。已在 `build.files` 加入 `main/**/*`，重打包后 asar 含 `\main\timeUtils.mjs`，烟测全 PASS。**这是 Phase 2 后续所有新增目录必须留意的门禁点。**
 
-## 六、对 Phase 2 后续切片的建议
+## 六、追加切片：main.js 提醒模块（有状态模块验证）
+
+时间函数切片后再抽 `main.js` 提醒逻辑，验证"有状态模块 + 依赖注入"的 ESM 切片模式：
+
+- **切片**：`main.js` 的 `checkReminders` / 死代码 `completedCountOn` → `main/reminders.mjs`。
+- **设计**：导出纯函数 `shouldRemind({hour,dateStr,lastReminded,tasks,log})`（返回 `{remind,parts}`）与工厂 `createReminders({isReady,getSettings,getTasks,getLogs,notify,persistSettings,now})`；`main.js` 保留 `notify`（依赖 Electron Notification，属窗口层），通过回调注入状态访问。
+- **TDD**：新增 `src/reminders.test.js` 七条单测（时间窗、去重、日报空白、到期/逾期汇总、注入回调），先红后绿，`npm test` 172 → 179 PASS。
+- **行数**：`main.js` 减少约 45 行逻辑；死代码 `completedCountOn` 顺带删除（定向清理）。
+- **打包验证**：`dist-spike4` 的 asar 含 `\main\reminders.mjs`，UI 烟测全 PASS。
+
+这验证了 Phase 2 可以继续用 ESM + 依赖注入抽取有状态模块，不必全部是纯函数。
+
+## 七、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
