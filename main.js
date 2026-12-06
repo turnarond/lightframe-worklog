@@ -31,7 +31,8 @@ const SyncCode = require('./src/syncCode.js');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
 const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
-const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions, clampWidgetHeight, centerInWorkArea } = require('./main/window.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
+const { registerWindowIpc } = require('./main/ipc-window.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -600,53 +601,16 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle('window:hide', function (event) {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed()) win.hide();
-    return true;
-  });
-
-  ipcMain.handle('window:show', function () {
-    showMainWindow();
-    return true;
-  });
-
-  // 挂件折叠 / 展开：高度改由渲染端按内容自适应（widget:setHeight），此处仅作兼容空操作
-  ipcMain.handle('widget:setExpanded', function () {
-    return true;
-  });
-
-  // 2.5.1：按内容高度自适应窗口（绕过 resizable:false 限制）
-  ipcMain.handle('widget:setHeight', function (_event, h) {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    const height = clampWidgetHeight(h);
-    const [w] = mainWindow.getSize();
-    try {
-      mainWindow.setResizable(true);
-      mainWindow.setSize(w, height, false);
-      mainWindow.setResizable(false);
-    } catch (err) { /* 忽略 */ }
-    return true;
-  });
-
-  // 复位挂件位置：居中并清空保存的坐标（高度由渲染端自适应，这里保留当前高度）
-  ipcMain.handle('widget:resetPosition', function () {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    const [w, h] = mainWindow.getSize();
-    const area = screen.getPrimaryDisplay().workAreaSize;
-    const pos = centerInWorkArea({ width: w, height: h }, area);
-    try { mainWindow.setBounds({ x: pos.x, y: pos.y, width: w, height: h }); } catch (err) { /* 忽略 */ }
-    if (settings && settings.widget) {
-      settings.widget.rect = null;
-      persistSettings();
-    }
-    return true;
-  });
-
-  ipcMain.handle('app:open-tab', function (_event, tab) {
-    showMainWindow();
-    sendToMain('open-tab', tab);
-    return true;
+  // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs
+  registerWindowIpc({
+    ipcMain: ipcMain,
+    BrowserWindow: BrowserWindow,
+    getMainWindow: () => mainWindow,
+    showMainWindow: showMainWindow,
+    sendToMain: sendToMain,
+    getSettings: () => settings,
+    getWorkArea: () => screen.getPrimaryDisplay().workAreaSize,
+    persistSettings: persistSettings
   });
 
   ipcMain.handle('app:set-always-on-top', async function (_event, value) {
