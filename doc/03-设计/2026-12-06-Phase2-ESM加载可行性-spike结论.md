@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 188/188 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 5 条单测） |
+| `npm test` | 190/190 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike6`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike7`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -96,7 +96,18 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 - **启动烟测再次抓错**：首次替换后 `node --check` 与 `smoke:boot` 均失败——`Identifier 'QUICK_ADD_SIZE' has already been declared`，根因是本地常量与 import 同名。删除两个本地常量声明后修复。**再次印证 `smoke:boot` 是抽取切片不可跳过的门禁。**
 - **打包验证**：`dist-spike6` asar 含 `\main\window.mjs`，UI 烟测全 PASS。
 
-## 九、对 Phase 2 后续切片的建议
+## 九、追加切片：IPC 中的窗口数值纯函数
+
+第 6 个切片从 IPC 块中抽出两个数值纯函数到 `main/window.mjs`：
+
+- **切片**：`widget:setHeight` 的高度钳制 → `clampWidgetHeight(h)`（360–820，四舍五入）；`widget:resetPosition` 的工作区居中计算 → `centerInWorkArea(size, workArea)`（不为负）。
+- **策略**：IPC 有 32 个 handler、耦合最重，整块搬迁风险高。先抽其中可单测的纯数值逻辑，验证"从 IPC 块中提取纯函数"的模式可行。
+- **TDD**：新增 2 条单测（钳制边界/字符串/小数、居中正常/负坐标），先红后绿，`npm test` 188 → 190 PASS。
+- **打包验证**：`dist-spike7` UI 烟测全 PASS。
+
+这验证了即使是最重的 IPC 块，也能先以"纯函数提取"方式渐进拆分，不必一次性搬迁全部 handler。
+
+## 十、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
