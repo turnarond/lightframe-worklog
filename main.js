@@ -31,6 +31,7 @@ const SyncCode = require('./src/syncCode.js');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
 const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -59,7 +60,6 @@ if (autoUpdater) {
 
 const APP_ID = 'com.lightframe.worklog';
 const ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
-const QUICK_ADD_SIZE = { width: 420, height: 160 };
 const REMINDER_INTERVAL = 60 * 1000;
 
 // ---------- 单实例 ----------
@@ -107,7 +107,6 @@ function loadIcon() {
 }
 
 // ---------- 主窗口（桌面挂件形态） ----------
-const WIDGET_SIZE = { collapsed: { width: 420, height: 560 }, expanded: { width: 420, height: 820 } };
 let rectSaveTimer = null;
 
 function createMainWindow() {
@@ -115,31 +114,15 @@ function createMainWindow() {
   const size = (settings && settings.widget && settings.widget.expanded)
     ? WIDGET_SIZE.expanded
     : WIDGET_SIZE.collapsed;
-
-  mainWindow = new BrowserWindow({
-    width: size.width,
-    height: size.height,
-    minWidth: 360,
-    minHeight: 420,
-    title: '光影工作志',
-    transparent: true,          // 玻璃拟态：窗口本身透明，由页面 CSS 提供底色
-    frame: false,               // 无原生标题栏
-    alwaysOnTop: true,          // 桌面挂件：常驻最前
-    skipTaskbar: true,          // 不在任务栏占坑，靠托盘/快捷键唤起
-    resizable: false,
-    backgroundColor: '#00000000',
-    icon: ICON_PATH,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      // Electron 20+ 默认沙箱化 preload，受限 require 无法加载 markdown-it / dompurify /
-      // ./src/markdown.js，会让 v2.7 的 Markdown 渲染在打包版静默降级为空白。
-      // 页面仍受 contextIsolation + nodeIntegration:false 约束，无法访问 Node。
-      sandbox: false
-    }
+  // 窗口配置由 main/window.mjs 生成并单测锁定：
+  // contextIsolation=true / nodeIntegration=false / sandbox=false（preload 需加载 Markdown 依赖）
+  const options = buildMainWindowOptions({
+    iconPath: ICON_PATH,
+    preloadPath: path.join(__dirname, 'preload.js'),
+    settings: settings
   });
+
+  mainWindow = new BrowserWindow(options);
 
   if (rect && typeof rect.x === 'number' && typeof rect.y === 'number') {
     try { mainWindow.setBounds({ x: rect.x, y: rect.y, width: size.width, height: size.height }); } catch (err) { /* 忽略 */ }
@@ -192,24 +175,10 @@ function sendToMain(channel, payload) {
 // ---------- 速记框 ----------
 function showQuickAdd() {
   if (!quickAddWindow || quickAddWindow.isDestroyed()) {
-    quickAddWindow = new BrowserWindow({
-      width: QUICK_ADD_SIZE.width,
-      height: QUICK_ADD_SIZE.height,
-      frame: false,
-      resizable: false,
-      movable: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      show: false,
-      backgroundColor: '#f3ece0',
-      icon: ICON_PATH,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false // 同主窗口：preload 需加载 Markdown 渲染依赖
-      }
-    });
+    quickAddWindow = new BrowserWindow(buildQuickAddOptions({
+      iconPath: ICON_PATH,
+      preloadPath: path.join(__dirname, 'preload.js')
+    }));
 
     quickAddWindow.loadFile('quick-add.html');
     quickAddWindow.setMenu(null);
