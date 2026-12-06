@@ -28,6 +28,7 @@ const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
 const { createSyncBridge } = require('./src/syncBridge.js');
 const { normalizeStartupSettings } = require('./src/startupSettings.js');
 const SyncCode = require('./src/syncCode.js');
+const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -91,20 +92,6 @@ let logsCache = {};
 let ready = false;
 
 // ---------- 工具函数 ----------
-function pad2(n) {
-  return n < 10 ? '0' + n : String(n);
-}
-
-function todayString() {
-  const d = new Date();
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-}
-
-function hhmmString() {
-  const d = new Date();
-  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-}
-
 function loadIcon() {
   try {
     if (fs.existsSync(ICON_PATH)) {
