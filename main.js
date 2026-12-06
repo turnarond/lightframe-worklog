@@ -30,6 +30,7 @@ const { normalizeStartupSettings } = require('./src/startupSettings.js');
 const SyncCode = require('./src/syncCode.js');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
+const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -232,60 +233,25 @@ function showQuickAdd() {
   }
 }
 
-// ---------- 托盘 ----------
-function buildTrayMenu() {
-  return Menu.buildFromTemplate([
-    {
-      label: '显示主窗口',
-      click: function () { showMainWindow(); }
-    },
-    {
-      label: '今天日报',
-      click: function () {
-        showMainWindow();
-        sendToMain('open-tab', 'daily');
-      }
-    },
-    {
-      label: '本周周报',
-      click: function () {
-        showMainWindow();
-        sendToMain('open-tab', 'weekly');
-      }
-    },
-    { type: 'separator' },
-    {
-      label: '退出',
-      click: function () {
-        app.isQuitting = true;
-        app.quit();
-      }
-    }
-  ]);
+// ---------- 托盘（逻辑在 main/tray.mjs） ----------
+function makeTrayMenu() {
+  return Menu.buildFromTemplate(buildTrayTemplate({
+    onShow: showMainWindow,
+    onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
+    onQuit: () => { app.isQuitting = true; app.quit(); }
+  }));
 }
 
-function createTray() {
-  try {
-    tray = new Tray(loadIcon());
-  } catch (err) {
-    console.warn('[tray] 创建托盘失败：', err && err.message);
-    return;
-  }
-  tray.setToolTip('光影工作志');
-  tray.setContextMenu(buildTrayMenu());
-  tray.on('click', function () {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      showMainWindow();
-    }
-  });
-  tray.on('double-click', function () {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-      mainWindow.hide();
-    } else {
-      showMainWindow();
-    }
+function initTray() {
+  tray = createTray({
+    Tray: Tray,
+    Menu: Menu,
+    loadIcon: loadIcon,
+    getMainWindow: () => mainWindow,
+    onShow: showMainWindow,
+    onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
+    onQuit: () => { app.isQuitting = true; app.quit(); },
+    buildMenu: makeTrayMenu
   });
 }
 
@@ -341,7 +307,7 @@ function applyAllSettings() {
   applyLoginItem(settings.launchAtLogin);
   const applied = applyHotkey(settings.hotkey);
   settings.hotkey = applied.key;
-  if (tray && !tray.isDestroyed()) tray.setContextMenu(buildTrayMenu());
+  if (tray && !tray.isDestroyed()) tray.setContextMenu(makeTrayMenu());
   return applied;
 }
 
@@ -831,7 +797,7 @@ async function bootstrap() {
       }).catch(function () {});
     });
   }
-  createTray();
+  initTray();
   applyAllSettings();
 
   setTimeout(reminders.check, 5000);
