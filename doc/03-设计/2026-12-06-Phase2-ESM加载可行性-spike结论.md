@@ -1,0 +1,70 @@
+# Phase 2 · ESM 加载可行性 Spike 结论
+
+- 日期：2026-12-06
+- 状态：已验证（ESM 可行）
+- 分支：`feat/phase2-esm-spike`（不合入 main、不发布）
+- 设计依据：`doc/03-设计/2026-12-06-Phase2-ESM加载可行性-spike-设计.md`
+
+## 一、结论
+
+**ES modules 在 `file://` + 当前 CSP 下可以加载，设计 §9 的「ESM 加载失败」风险未发生。**
+
+Phase 2 后续切片可以采用 ESM 路线（`.mjs` + `import`），无需回退到 UMD 经典脚本 + 全局命名空间。这是本次 spike 的核心产出。
+
+## 二、Phase A：隔离 ESM probe
+
+**实验构造**：临时 `spike/esm-probe.html` 复制 `index.html:5` 的 CSP（`script-src 'self' 'unsafe-inline'`），用 `<script type="module">` 动态 import `spike/esm-probe.mjs`，成功则设 `document.body.dataset.esmSpike='ok'`。通过 Electron `loadFile`（与主窗口同 `file://` 协议）打开，CDP 读取结果。
+
+**实测结果**：
+
+```
+PROBE_RESULT={"marker":"esm-ok","out":"ok:3"}
+CONSOLE_ERRORS=[]
+```
+
+`marker=esm-ok` 且 console 无任何 CORS/CSP 错误 → ESM 模块在 `file://` 下可正常 import。
+
+**执行顺序 probe**（补充实验）：
+
+```
+classicAtParse=true, moduleAtParse=false
+moduleAtDomReady=true
+moduleSeesWindow=true
+```
+
+说明：ES module 默认 deferred，在经典脚本解析时尚未执行，但在 `DOMContentLoaded` 前完成，且能看到经典脚本（UMD）设置的 `window` 全局。因此 renderer.js 改为 `type="module"` 后仍可访问 `window.TaskModel` 等 UMD 模块。
+
+## 三、Phase B：日期纯函数切片落地
+
+**切片**：从 `src/renderer.js` 抽出 `WEEKDAYS`、`pad2`、`mmdd`、`weekdayOf`、`dateLongCN`，新建 `src/dateUtils.mjs`（19 行，ESM 导出）。
+
+**挂载改动**：
+- `index.html:380`：`src/renderer.js` 由普通 `<script>` 改为 `<script type="module" src="src/renderer.js">`。
+- `src/renderer.js:4`：顶部 `import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs'`；删除本地 5 处定义（WEEKDAYS + 4 函数，共 23 行）。
+- `main.js` / `preload.js` 无改动。
+
+**行数变化**：`src/renderer.js` 1882 → 1865 行（-17），`src/dateUtils.mjs` 19 行，远低于 600 行阈值。
+
+## 四、验证证据
+
+| 项目 | 结果 |
+|---|---|
+| `npm test` | 169/169 PASS |
+| 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
+| `npm run smoke:boot` | PASS，页面 ready |
+| 打包版 UI 烟测（便携包 `dist-spike`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+
+## 五、对 Phase 2 后续切片的建议
+
+1. **采用 ESM 路线**：后续 `renderer.js` 的 DOM/UI/挂件/任务/日报周报/设置同步备份切片，以及 `main.js` 的窗口/托盘/提醒/IPC 切片，均可使用 `.mjs` + `import/export`，无需 UMD 全局。
+2. **保留 UMD 兼容层**：现有 `taskModel.js` / `report.js` 等 UMD 模块暂不急改，ESM 模块可直接读它们的 `window` 全局（已验证）。
+3. **module 为 deferred**：重组脚本加载顺序时，注意 module 在 `DOMContentLoaded` 前完成、晚于经典脚本解析；renderer 的 `init()` 挂在 `DOMContentLoaded`，时序安全。
+4. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测。
+5. **CSS 拆分另行处理**：CSS 不涉及 ESM，按 `index.html` 原顺序加载即可，避免层叠变化。
+
+## 六、边界与留档
+
+- 本 spike 代码留在 `feat/phase2-esm-spike` 分支，**不合入 main、不发布、不打 tag**。
+- `spike/` 实验文件与 `tools/probe-esm.js` 已在验证完成后删除；保留的结论证据在本文件。
+- `dist-spike/` 为验证用构建产物，非正式发布材料。
+- 本结论不构成 Phase 2 完整实施计划；后续切片仍需单独提案、设计与实施计划。

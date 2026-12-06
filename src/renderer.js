@@ -1,6 +1,8 @@
 /* 光影工作志 · 渲染层
    纯原生 JS，无框架。所有 IPC 调用都包在 try/catch 里：
    任何一步失败只弹一条短提示，界面本身不崩。 */
+import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
+
 (function () {
   'use strict';
 
@@ -17,8 +19,6 @@
     });
     return;
   }
-
-  var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   // 分组顺序与圆点样式（与 SPEC §4 一致）
   var GROUP_DEFS = [
@@ -113,27 +113,6 @@
 
   function clear(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
-  }
-
-  function pad2(n) { return n < 10 ? '0' + n : String(n); }
-
-  // '2026-10-31' -> '10/31'
-  function mmdd(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    return parts.length === 3 ? parts[1] + '/' + parts[2] : '';
-  }
-
-  function weekdayOf(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    if (parts.length !== 3) return '';
-    return WEEKDAYS[new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay()];
-  }
-
-  // '2026-10-31' -> '2026年10月31日 周六'
-  function dateLongCN(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    if (parts.length !== 3) return '';
-    return parts[0] + '年' + Number(parts[1]) + '月' + Number(parts[2]) + '日 ' + weekdayOf(dateStr);
   }
 
   function findIndex(id) {
