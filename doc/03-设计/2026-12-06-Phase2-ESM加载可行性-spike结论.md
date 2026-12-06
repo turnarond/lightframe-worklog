@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 179/179 PASS（timeUtils 3 条 + reminders 7 条单测） |
+| `npm test` | 183/183 PASS（timeUtils 3 + reminders 7 + tray 4 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
-| `npm run smoke:boot` | PASS，页面 ready |
-| 打包版 UI 烟测（便携包 `dist-spike4`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘 `buildTrayMenu` 遗漏调用并修复） |
+| 打包版 UI 烟测（便携包 `dist-spike5`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -77,13 +77,22 @@ spike 完成后追加一个切片，验证主进程 ESM 链路（spike 只覆盖
 
 这验证了 Phase 2 可以继续用 ESM + 依赖注入抽取有状态模块，不必全部是纯函数。
 
-## 七、对 Phase 2 后续切片的建议
+## 七、追加切片：main.js 托盘模块（启动烟测抓遗漏）
+
+第 4 个切片抽 `main.js` 托盘逻辑：
+
+- **切片**：`buildTrayMenu` / `createTray` → `main/tray.mjs`，导出 `buildTrayTemplate()` 纯函数（菜单模板）与 `createTray()` 依赖注入工厂（Tray/Menu/loadIcon/getMainWindow/onShow/onOpenTab/onQuit/buildMenu）。
+- **TDD**：新增 `src/tray.test.js` 四条单测（菜单顺序与回调、click focus、double-click hide、构造失败回调），先红后绿，`npm test` 179 → 183 PASS。
+- **启动烟测抓到遗漏**：首次替换后 `smoke:boot` 失败——`ReferenceError: buildTrayMenu is not defined`，根因是 `applyAllSettings()` 中还有一处菜单重建调用（`main.js:301`）未在抽取时迁移。修复：main.js 定义 `makeTrayMenu()` 供 `initTray` 与 `applyAllSettings` 共用。**这验证了启动烟测是防止"抽取遗漏调用"的关键门禁，不能只靠单测。**
+- **打包验证**：`dist-spike5` asar 含 `\main\tray.mjs`，UI 烟测全 PASS。
+
+## 八、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
 3. **保留 UMD 兼容层**：现有 `taskModel.js` / `report.js` 等 UMD 模块暂不急改，ESM 模块可直接读它们的 `window` 全局（已验证）。
 4. **module 为 deferred**：重组脚本加载顺序时，注意 module 在 `DOMContentLoaded` 前完成、晚于经典脚本解析；renderer 的 `init()` 挂在 `DOMContentLoaded`，时序安全。
-5. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测。
+5. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测；抽取函数后必须跑 `smoke:boot`，它能抓到单测覆盖不到的"遗漏调用点"（托盘切片实证）。
 6. **CSS 拆分另行处理**：CSS 不涉及 ESM，按 `index.html` 原顺序加载即可，避免层叠变化。
 
 ## 六、边界与留档
