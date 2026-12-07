@@ -1,0 +1,113 @@
+/* ===========================================================
+   光影工作志 · 暖纸手账（概念 B）
+   纸底 + 墨色 + 火漆强调色；噪点纹理、虚线分隔、柔和纸片阴影
+   =========================================================== */
+
+/* 自托管字体：离线可用、无外部网络依赖；中文回退系统宋体/黑体 */
+@font-face {
+  font-family: "Fraunces";
+  src: url("../../assets/fonts/fraunces-latin-wght-normal.woff2") format("woff2");
+  font-weight: 500 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Karla";
+  src: url("../../assets/fonts/karla-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Karla";
+  src: url("../../assets/fonts/karla-latin-500-normal.woff2") format("woff2");
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Karla";
+  src: url("../../assets/fonts/karla-latin-700-normal.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500; font-style: normal; font-display: swap;
+}
+
+:root {
+  --paper: #f3ece0;
+  --paper-2: #efe6d6;
+  --paper-3: #fffaf2;
+  --white: #fffaf2;
+
+  --ink: #2c2620;
+  --ink-soft: #6f6657;
+  --ink-faint: #8a7a63;
+
+  --line: #d8ccb6;
+  --line-soft: #e6dbc7;
+
+  --accent: #c2613f;
+  --accent-deep: #b4553a;
+  --accent-ink: #a34a2f;
+  --accent-soft: #e7c9b8;
+  --accent-tint: rgba(194, 97, 63, .1);
+
+  --p-high: #b23a2e;
+  --p-mid: #a34a2f;
+  --p-low: #6f6657;
+  --green: #4f6b45;
+
+  --r-lg: 18px;
+  --r-md: 14px;
+  --r-sm: 9px;
+
+  --shadow-card: 0 1px 0 rgba(140, 120, 90, .06), 0 6px 16px rgba(140, 120, 90, .09);
+  --shadow-float: 0 18px 40px rgba(80, 60, 40, .24);
+
+  --display: "Fraunces", "Songti SC", "STSong", "SimSun", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --body: "Karla", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+
+  /* 桌面挂件：玻璃拟态，背景透明由 Electron 透明窗口透出桌面 */
+  background: rgba(243, 236, 224, var(--w-opacity, 0.9));
+  -webkit-backdrop-filter: blur(var(--w-blur, 14px)) saturate(1.12);
+  backdrop-filter: blur(var(--w-blur, 14px)) saturate(1.12);
+  border-radius: 16px;
+  box-shadow: 0 14px 42px rgba(60, 40, 20, .28), inset 0 0 0 1px rgba(255, 255, 255, .35);
+}
+
+/* 纸质噪点：multiply 混合，铺在内容之下 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .28;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+}
+
+.tabs, .app-main, .modal, .toast { position: relative; z-index: 1; }
+

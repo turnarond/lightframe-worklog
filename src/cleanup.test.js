@@ -6,6 +6,11 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const readAllCss = () => fs.readdirSync(path.join(ROOT, 'src/styles'))
+  .filter((f) => f.endsWith('.css'))
+  .sort()
+  .map((f) => read('src/styles/' + f))
+  .join('\n');
 
 test('默认分类只有一份共享数据源', function () {
   const cats = require('./defaultCategories.js');
@@ -22,7 +27,7 @@ test('默认分类只有一份共享数据源', function () {
 });
 
 test('死样式类已清理', function () {
-  const css = read('src/styles.css');
+  const css = readAllCss();
   ['.date-mini', '.time-mini', '.readonly', '.app-head',
     '.ai-text[data-empty]', '.icon-btn[aria-pressed="true"]'].forEach(function (sel) {
     if (css.indexOf(sel) >= 0) throw new Error('残留死样式: ' + sel);
@@ -30,7 +35,7 @@ test('死样式类已清理', function () {
 });
 
 test('toast.info 有样式定义', function () {
-  if (read('src/styles.css').indexOf('.toast.info') < 0) throw new Error('应补 toast.info 样式');
+  if (readAllCss().indexOf('.toast.info') < 0) throw new Error('应补 toast.info 样式');
 });
 
 test('过期自动更新占位文案已移除', function () {

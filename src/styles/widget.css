@@ -1,0 +1,251 @@
+/* ===========================================================
+   桌面挂件壳（v2.0.0）
+   =========================================================== */
+
+/* 折叠面板：原三 Tab 视图，展开时占满剩余空间 */
+#w-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* 手柄：窗口拖拽区。除按钮外整条都可拖，与 grab 光标保持一致 */
+.w-handle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  -webkit-app-region: drag;
+  cursor: grab;
+  background: rgba(255, 255, 255, .28);
+  border-bottom: 1px solid var(--line-soft);
+  pointer-events: auto;
+}
+.w-handle:active { cursor: grabbing; }
+.w-handle .w-grip { color: var(--ink-faint); font-size: 0.8571rem; -webkit-app-region: drag; }
+.w-handle .w-brand {
+  font-family: var(--display);
+  font-size: 0.9286rem;
+  font-weight: 600;
+  color: var(--ink);
+  -webkit-app-region: drag;
+}
+.w-handle .w-clock {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.8571rem;
+  color: var(--accent-ink);
+  -webkit-app-region: drag;
+}
+.w-handle .w-btn {
+  -webkit-app-region: no-drag;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .4);
+  color: var(--ink);
+  font-size: 0.8571rem;
+  cursor: pointer;
+}
+.w-handle .w-btn:hover { background: var(--accent-ink); color: #fff; border-color: var(--accent-ink); }
+.w-handle .w-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-ink); }
+.w-handle .w-btn svg { width: 16px; height: 16px; display: block; pointer-events: none; }
+/* 任务优先：速记条全局置顶（收起/展开都在） */
+.w-compose { padding: 10px 12px 0; }
+.w-compose .quickadd { margin: 0; gap: 7px; padding: 10px 11px 11px; }
+.w-compose .qa-hint { display: none; }
+/* 收起态：速记条只留「输入 + 记下」一行腾出空间；聚焦输入时再展开分类 / 日期 / 优先级 */
+body:not(.expanded) .w-compose .qa-controls { display: none; }
+body:not(.expanded) .w-compose .quickadd:focus-within .qa-controls { display: grid; }
+
+/* 挂件主区：任务列表在前，周导航降级到底部细条 */
+.w-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+#w-body .w-cal {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-soft);
+}
+
+/* 展开态：今日任务列表始终可见（不隐藏），改为紧凑区块，避免挤压下方三 Tab 面板 */
+body.expanded .w-body {
+  flex: none;
+  padding: 6px 12px 8px;
+  border-bottom: 1px dashed var(--line-soft);
+}
+body.expanded .w-tlist { max-height: 116px; }
+.panel-cal-slot { margin-top: 6px; }
+.panel-cal-slot .w-cal {
+  background: var(--paper-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  padding: 10px 12px 12px;
+}
+.panel-cal-slot .w-cal::before {
+  content: "月历 · 参考";
+  display: block;
+  margin-bottom: 6px;
+  font-family: var(--display);
+  font-size: 0.7857rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  letter-spacing: .02em;
+}
+.w-calnav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.w-calnav span { font-size: 0.8929rem; font-weight: 700; color: var(--ink); min-width: 92px; text-align: center; }
+.w-nav {
+  width: 24px; height: 24px; border-radius: 6px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .35);
+  color: var(--ink); cursor: pointer; font-size: 1rem; line-height: 1;
+}
+.w-nav:hover { background: var(--accent-ink); color: #fff; }
+.w-today-btn { width: auto; min-width: 34px; padding: 0 7px; font-size: 0.7857rem; font-weight: 700; color: var(--ink-soft); }
+.w-weekrow, .w-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.w-weekrow { font-size: 0.7857rem; color: var(--ink-soft); text-align: center; margin-bottom: 2px; }
+.w-grid { gap: 2px; }
+.w-cell {
+  position: relative;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 0.8571rem;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 8px;
+  cursor: default;
+}
+.w-cell.muted { color: var(--ink-soft); }
+.w-cell.today { background: var(--accent-ink); color: #fff; font-weight: 700; }
+.w-cell:not(.muted):not(.today):hover { background: var(--accent-tint); cursor: pointer; }
+/* 有任务的日子：底部圆点（渲染层用 <span class="w-dot"> 实现，见 .w-dot） */
+.w-dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px; height: 4px;
+  border-radius: 50%;
+  background: var(--accent-ink);
+}
+.w-cell.today .w-dot { background: #fff; }
+
+/* 收起态点选的日期高亮 */
+.w-cell.sel { box-shadow: inset 0 0 0 2px var(--accent-deep); }
+.w-cell.sel:not(.today) { background: var(--accent-tint); }
+
+.w-today { margin-top: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.w-today-h {
+  font-size: 0.8571rem; font-weight: 700; color: var(--ink);
+  margin-bottom: 6px; display: flex; justify-content: space-between;
+}
+.w-today-h span { color: var(--ink-soft); font-weight: 400; }
+.w-tlist { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; max-height: none; overflow: auto; }
+.w-task {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 0.8571rem; padding: 6px 8px; border-radius: 9px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 0 rgba(140, 120, 90, .07);
+  cursor: pointer;
+  transition: transform .16s, box-shadow .16s, background .16s;
+}
+.w-task:hover { transform: translateY(-1px); box-shadow: 0 5px 12px rgba(140, 120, 90, .14); background: var(--accent-tint); }
+.w-task .wt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-task .w-note { font-size: 0.7857rem; color: var(--ink-soft); }
+.w-task .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.w-task .dot.high { background: var(--p-high); }
+.w-task .dot.mid { background: var(--p-mid); }
+.w-task .dot.low { background: var(--p-low); }
+/* 收起态任务的显式编辑入口（不再只能双击） */
+.w-edit {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.7857rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.w-task:hover .w-edit { color: var(--accent-ink); border-color: var(--accent-soft); }
+.w-edit:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+
+.toast.error { background: var(--p-high); }
+.toast.ok { background: #4f6b45; }
+
+/* ---------- 智能摘要（#3 离线启发式，自动生成） ---------- */
+.ai-card {
+  background: linear-gradient(135deg, rgba(194, 97, 63, .1), rgba(194, 97, 63, .04));
+  border: 1px solid rgba(194, 97, 63, .22);
+}
+.ai-tag {
+  font-size: 0.7857rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: #fff;
+  background: var(--accent-ink);
+  padding: 1px 7px;
+  border-radius: 999px;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.ai-text {
+  margin: 0;
+  font-size: 0.9286rem;
+  line-height: 1.75;
+  color: var(--ink);
+}
+.ai-text:empty::before { color: var(--ink-soft); }
+
+/* ---------- 入场序列 ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity .5s cubic-bezier(.16, 1, .3, 1),
+    transform .5s cubic-bezier(.16, 1, .3, 1);
+  transition-delay: var(--d, 0s);
+}
+body.ready .reveal { opacity: 1; transform: none; }
+
+/* ---------- 窄一点时的退让（仅作用于仍在用的元素） ---------- */
+@media (max-width: 380px) {
+  .w-handle { padding: 6px 8px; gap: 6px; }
+  .w-handle .w-brand { font-size: 0.8571rem; }
+  .w-handle .w-clock { font-size: 0.7857rem; }
+  .tabs { margin: 0 12px 8px; }
+  .app-main { padding: 2px 12px 16px; }
+  .task .meta { gap: 5px; }
+}
+
+/* ---------- 降低动效 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+    transition-delay: 0s;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+  .app-main { scroll-behavior: auto; }
+}
+
