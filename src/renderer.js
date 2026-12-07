@@ -2,6 +2,7 @@
    纯原生 JS，无框架。所有 IPC 调用都包在 try/catch 里：
    任何一步失败只弹一条短提示，界面本身不崩。 */
 import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
+import { createToast } from './toast.mjs';
 
 (function () {
   'use strict';
@@ -122,37 +123,10 @@ import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
     return -1;
   }
 
-  /* ============ 提示 ============ */
+  /* ============ 提示（逻辑在 src/toast.mjs） ============ */
 
-  var toastTimer = null;
-  var conflictToastCache = {};
-  function showToast(message, kind, action) {
-    var node = D.toast;
-    if (!node) return;
-    // 带可点动作的提示需要 actionable 类，否则被 .toast 的 pointer-events:none 吞掉
-    var cls = 'toast' + (kind ? ' ' + kind : '') + (action ? ' actionable' : '');
-    node.textContent = '';
-    node.appendChild(document.createTextNode(message));
-    if (action && action.label && typeof action.run === 'function') {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'toast-action';
-      btn.textContent = action.label;
-      btn.addEventListener('click', function () {
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = null;
-        node.className = cls;
-        action.run();
-      });
-      node.appendChild(btn);
-    }
-    node.className = cls + ' show';
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      node.className = cls;
-      toastTimer = null;
-    }, action ? 6000 : 2200);
-  }
+  var toast = createToast({ getNode: () => D.toast, document: document });
+  function showToast(message, kind, action) { toast.showToast(message, kind, action); }
 
   /* ============ IPC 包装 ============ */
 
