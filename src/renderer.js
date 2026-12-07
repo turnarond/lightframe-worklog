@@ -6,6 +6,7 @@ import { createToast } from './toast.mjs';
 import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
 import { createIpcBridge } from './ipcBridge.mjs';
 import { createDaily } from './daily.mjs';
+import { createWeekly } from './weekly.mjs';
 
 (function () {
   'use strict';
@@ -949,153 +950,19 @@ import { createDaily } from './daily.mjs';
   function goDaily(dateStr) { return daily.goDaily(dateStr); }
   function copyDaily() { return daily.copyDaily(); }
 
-  /* ============ 渲染 · 周报 ============ */
+  /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
-  var weeklyTimer = null;
-  var weeklyDirty = false;
-
-  function renderWeekly() {
-    var start = state.weekStart || RP.weekStartOf(TM.todayString());
-    state.weekStart = start;
-
-    var key = RP.isoWeekKey(start);
-    var plans = state.settings.weeklyPlans || {};
-    var override = typeof plans[key] === 'string' ? plans[key] : '';
-    var data = RP.buildWeekly(state.tasks, state.logs, start, override);
-
-    D['weekly-label'].textContent = data.weekKey + ' · ' + data.rangeText;
-    D['weekly-total'].textContent = String(data.total);
-    D['weekly-ai'].textContent = RP.buildWeeklySummary(state.tasks, state.logs, start, override);
-
-    // 一、本周完成
-    var doneBox = D['weekly-completed'];
-    clear(doneBox);
-    if (!data.completedByCategory.length) {
-      doneBox.appendChild(el('p', { class: 'empty', text: '本周还没有完成的任务，完成后会自动汇总' }));
-    } else {
-      data.completedByCategory.forEach(function (group) {
-        var block = el('div', { class: 'wk-group' });
-        block.appendChild(el('div', { class: 'wk-cat' }, [
-          el('span', { text: group.category }),
-          el('span', { class: 'n', text: group.tasks.length + ' 项' })
-        ]));
-        group.tasks.forEach(function (task) {
-          block.appendChild(el('div', { class: 'wk-item', text: task.title }));
-        });
-        doneBox.appendChild(block);
-      });
-    }
-
-    // 二、本周进展
-    var progressBox = D['weekly-progress'];
-    clear(progressBox);
-    if (!data.progress.length) {
-      progressBox.appendChild(el('p', { class: 'empty', text: '这一周还没有填写进展，可在日报里补记' }));
-    } else {
-      data.progress.forEach(function (item) {
-        progressBox.appendChild(el('div', { class: 'wk-entry' }, [
-          el('span', { class: 'wk-date', text: '【' + mmdd(item.date) + '】' }),
-          item.text
-        ]));
-      });
-    }
-
-    // 三、问题与风险
-    var issuesBox = D['weekly-issues'];
-    clear(issuesBox);
-    if (!data.issues.length) {
-      issuesBox.appendChild(el('p', { class: 'empty', text: '这一周还没有记录问题，遇到卡点随手记下' }));
-    } else {
-      data.issues.forEach(function (item) {
-        issuesBox.appendChild(el('div', { class: 'wk-entry' }, [
-          el('span', { class: 'wk-date', text: '【' + mmdd(item.date) + '】' }),
-          item.text
-        ]));
-      });
-    }
-
-    // 四、下周计划（预填最后一天的「明日计划」，可改）
-    if (document.activeElement !== D['weekly-plan']) {
-      D['weekly-plan'].value = data.nextPlan || '';
-    }
-
-    // 五、数据概览
-    var overview = D['weekly-overview'];
-    clear(overview);
-    overview.appendChild(el('div', { class: 'ov-total' }, [
-      el('span', { class: 'n', text: String(data.total) }),
-      el('span', { class: 'l', text: '项完成' })
-    ]));
-
-    if (!data.distribution.length) {
-      overview.appendChild(el('p', { class: 'empty', text: '这一周还没有完成记录，先完成一项任务' }));
-    } else {
-      var max = data.distribution.reduce(function (m, item) { return Math.max(m, item.count); }, 1);
-      data.distribution.forEach(function (item) {
-        var row = el('div', { class: 'dist-row' });
-        row.appendChild(el('span', { class: 'name', text: item.category }));
-        var bar = el('div', { class: 'dist-bar' });
-        var fill = el('i');
-        fill.style.width = Math.round((item.count / max) * 100) + '%';
-        bar.appendChild(fill);
-        row.appendChild(bar);
-        row.appendChild(el('span', { class: 'num', text: String(item.count) }));
-        overview.appendChild(row);
-      });
-    }
-  }
-
-  function scheduleWeeklyPlanSave() {
-    weeklyDirty = true;
-    if (weeklyTimer) clearTimeout(weeklyTimer);
-    weeklyTimer = setTimeout(function () {
-      weeklyTimer = null;
-      flushWeeklyPlan();
-    }, 600);
-  }
-
-  async function flushWeeklyPlan() {
-    if (weeklyTimer) {
-      clearTimeout(weeklyTimer);
-      weeklyTimer = null;
-    }
-    if (!weeklyDirty) return;
-    weeklyDirty = false;
-
-    var key = RP.isoWeekKey(state.weekStart);
-    if (!state.settings.weeklyPlans || typeof state.settings.weeklyPlans !== 'object') {
-      state.settings.weeklyPlans = {};
-    }
-    state.settings.weeklyPlans[key] = D['weekly-plan'].value;
-    if (!await persistSettings()) {
-      weeklyDirty = true;   // 允许下次重试
-      setSaveHint(D['weekly-hint'], '保存失败，请重试', false);
-      return;
-    }
-    setSaveHint(D['weekly-hint'], '已保存', true);
-    setTimeout(function () { setSaveHint(D['weekly-hint'], '计划改动自动保存', false); }, 2000);
-  }
-
-  async function goWeek(delta) {
-    await flushWeeklyPlan();
-    state.weekStart = RP.addDays(state.weekStart, delta);
-    renderWeekly();
-  }
-
-  async function copyWeekly() {
-    await flushWeeklyPlan();
-    try {
-      var key = RP.isoWeekKey(state.weekStart);
-      var plans = state.settings.weeklyPlans || {};
-      var override = typeof plans[key] === 'string' ? plans[key] : '';
-      var data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
-      var summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
-      await copyText(summary + '\n\n' + RP.formatWeekly(data), '已复制周报');
-    } catch (err) {
-      console.error('[光影] 生成周报失败', err);
-      showToast('生成周报失败', 'error');
-    }
-  }
+  var weekly = createWeekly({
+    getState: () => state, getD: () => D, RP: RP, TM: TM,
+    el: el, clear: clear, mmdd: mmdd, persistSettings: persistSettings,
+    copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
+    document: document
+  });
+  function renderWeekly() { return weekly.renderWeekly(); }
+  function scheduleWeeklyPlanSave() { return weekly.scheduleWeeklyPlanSave(); }
+  function flushWeeklyPlan() { return weekly.flushWeeklyPlan(); }
+  function goWeek(delta) { return weekly.goWeek(delta); }
+  function copyWeekly() { return weekly.copyWeekly(); }
 
   /* ============ 设置弹窗 ============ */
 
