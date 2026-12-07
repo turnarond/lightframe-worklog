@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 226/226 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 + ipcBackup 11 条单测） |
+| `npm test` | 234/234 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 + ipcBackup 11 + ipcSync 8 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike11`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike12`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -153,7 +153,16 @@ IPC 已从 32 个内联 handler 抽出 21 个（窗口 6 + 应用 9 + 数据 6�
 
 IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 + 备份 8），剩余 3 个同步类（`sync:apply/clear/now/resume` 中除 apply 相关外的 3 个；`sync:apply` 因含同步码校验逻辑较多，或已在同步切片中处理）。
 
-## 十四、对 Phase 2 后续切片的建议
+## 十四、追加切片：同步类 IPC（main.js IPC 迁移完成）
+
+第 11 个切片把最后 4 个同步类 handler 抽出：
+
+- **切片**：`sync:apply/clear/now/resume` → `main/ipc-sync.mjs`，导出 `registerSyncIpc({ipcMain,assertWritable,SyncCode,getSettings,persistSettingsStrict,getSyncBridge,runSync,sendToMain})` 工厂。
+- **TDD**：新增 `src/ipcSync.test.js` 八条单测（注册完整性、apply 校验失败/正常写入/持久化回滚、clear、now、resume 正常/回滚），先红后绿，`npm test` 226 → 234 PASS。
+- **打包验证**：`dist-spike12` asar 含 `\main\ipc-sync.mjs`，UI 烟测全 PASS。
+- **里程碑**：`main.js` 537 → **495 行**；`ipcMain.handle` 在 main.js 中**归零**，32/32 个 handler 全部迁入 5 个 IPC 模块（window/app/data/backup/sync）。
+
+## 十五、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
