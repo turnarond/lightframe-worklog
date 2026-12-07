@@ -7,6 +7,7 @@ import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
 import { createIpcBridge } from './ipcBridge.mjs';
 import { createDaily } from './daily.mjs';
 import { createWeekly } from './weekly.mjs';
+import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptText } from './backupDisplay.mjs';
 
 (function () {
   'use strict';
@@ -986,11 +987,6 @@ import { createWeekly } from './weekly.mjs';
     });
   }
 
-  function fmtBackupTime(ts) {
-    try { return new Date(ts).toLocaleString('zh-CN', { hour12: false }); }
-    catch (e) { return String(ts); }
-  }
-
   async function renderBackupArea() {
     if (!D['backup-list']) return;
     var enabled = state.settings.backup ? state.settings.backup.enabled !== false : true;
@@ -1000,9 +996,7 @@ import { createWeekly } from './weekly.mjs';
       if (!res || res.ok === false) throw new Error((res && res.error) || '读取失败');
       var list = D['backup-list'];
       clear(list);
-      D['backup-status'].textContent = (enabled ? '自动备份已开启 · ' : '自动备份已关闭 · ') +
-        '已用 ' + (res.usage ? (res.usage / 1024).toFixed(0) + ' KB' : '0 KB') +
-        ' · 保留最近 10 份 + 每日 7 份';
+      D['backup-status'].textContent = backupStatusText(enabled, res.usage);
       if (!res.items.length) {
         list.appendChild(el('p', { class: 'empty', text: '还没有恢复点，先点「立即备份」' }));
         return;
@@ -1015,10 +1009,7 @@ import { createWeekly } from './weekly.mjs';
         list.appendChild(el('div', { class: 'backup-row' }, [
           el('div', { class: 'backup-meta' }, [
             el('strong', { text: fmtBackupTime(item.createdAt) }),
-            el('span', {
-              text: '任务 ' + item.taskCount + ' · 日志 ' + item.logDays + ' 天' +
-                (item.hasSyncCode ? ' · 含同步码' : ' · 脱敏')
-            })
+            el('span', { text: backupItemMeta(item) })
           ]),
           el('div', { class: 'backup-actions' }, [restore, exportBtn])
         ]));
@@ -1079,12 +1070,10 @@ import { createWeekly } from './weekly.mjs';
 
   function applyDataStatus(status) {
     if (!D['data-error']) return;
-    var corrupt = ['tasks', 'logs', 'settings'].filter(function (key) {
-      return status && status[key] && status[key].corrupt;
-    });
+    var corrupt = corruptKeys(status);
     D['data-error'].hidden = corrupt.length === 0;
     if (corrupt.length) {
-      D['data-error-text'].textContent = '损坏文件：' + corrupt.join(', ') + '；原文件未被覆盖。';
+      D['data-error-text'].textContent = corruptText(corrupt);
     }
   }
 
