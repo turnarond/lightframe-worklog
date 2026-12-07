@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 246/246 PASS（main 侧 65 条 + toast 6 + settingsMerge 6 条单测） |
+| `npm test` | 254/254 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike16`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike17`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -193,7 +193,16 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包验证**：`dist-spike16` asar 含 `\src\settingsMerge.mjs`，UI 烟测全 PASS。
 - **行数**：`renderer.js` 1839 → 1803 行。
 
-## 十八、对 Phase 2 后续切片的建议
+## 十八、追加切片：renderer IPC 包装工厂
+
+第 15 个切片从 renderer.js 抽出 IPC 包装：
+
+- **切片**：`apiCall` / `writeApi` / `copyText`（37 行）→ `src/ipcBridge.mjs`，导出 `createIpcBridge({bridge,showToast,API_LABEL,createWriter,consoleError})` 工厂；renderer 保留三个包装函数，大量调用点零改动。
+- **TDD**：新增 `src/ipcBridge.test.js` 八条单测（方法缺失 fallback、参数透传、undefined 回退、失败提示、标签回退、copyText 支持/正常/失败），先红后绿，`npm test` 246 → 254 PASS。
+- **打包验证**：`dist-spike17` asar 含 `\src\ipcBridge.mjs`，UI 烟测全 PASS。
+- **行数**：`renderer.js` 1803 → 1780 行。
+
+## 十九、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
