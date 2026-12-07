@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 261/261 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 + daily 7 条单测） |
+| `npm test` | 268/268 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 + daily 7 + weekly 7 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike18`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、日报、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike19`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、日报、周报、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -212,7 +212,19 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包验证**：`dist-spike18` asar 含 `\src\daily.mjs`，UI 烟测全 PASS。
 - **行数**：`renderer.js` 1780 → 1662 行（-118）。
 
-## 二十、对 Phase 2 后续切片的建议
+## 二十、追加切片：renderer 周报模块工厂化
+
+第 17 个切片从 renderer.js 抽出周报逻辑：
+
+- **切片**：周报渲染 + 计划保存 + 切换 + 复制（约 145 行）→ `src/weekly.mjs`，导出 `createWeekly({...})` 工厂，与 `daily.mjs` 同构；renderer 保留 5 个包装函数，`setSaveHint` 继续复用。
+- **TDD**：新增 `src/weekly.test.js` 七条单测（空态/有数据渲染、聚焦不回写、保存成功/失败、goWeek、copyWeekly），先红后绿，`npm test` 261 → 268 PASS。
+- **行号替换改进**：吸取日报切片的教训，这次用 Python 替换前先断言起止行内容（`周报` 注释头 / 非 `设置弹窗` 行），替换后立即 `node --check` + 人工读取边界 + `smoke:boot`，一次成功。
+- **打包验证**：`dist-spike19` asar 含 `\src\weekly.mjs`，UI 烟测全 PASS。
+- **行数**：`renderer.js` 1662 → 1547 行（-115）。
+
+日报/周报同构切片的成功，验证了 renderer 的"渲染 + 自动保存"类模块可标准化工厂化。
+
+## 二十一、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
