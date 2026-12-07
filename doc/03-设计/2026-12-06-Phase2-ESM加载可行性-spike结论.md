@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 254/254 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 条单测） |
+| `npm test` | 261/261 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 + daily 7 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike17`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike18`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、日报、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -202,7 +202,17 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包验证**：`dist-spike17` asar 含 `\src\ipcBridge.mjs`，UI 烟测全 PASS。
 - **行数**：`renderer.js` 1803 → 1780 行。
 
-## 十九、对 Phase 2 后续切片的建议
+## 十九、追加切片：renderer 日报模块工厂化
+
+第 16 个切片从 renderer.js 抽出日报逻辑：
+
+- **切片**：日报渲染 + 自动保存 + 切换 + 复制（约 107 行）→ `src/daily.mjs`，导出 `createDaily({getState,getD,RP,el,clear,dateLongCN,writeApi,copyText,showToast,document,setTimeout,clearTimeout,consoleError})` 工厂；renderer 保留 6 个包装函数，`setSaveHint` 保留供周报复用。
+- **TDD**：新增 `src/daily.test.js` 七条单测（渲染空态、聚焦/失焦回写、空日志不落盘、落盘成功/失败、goDaily、copyDaily），先红后绿，`npm test` 254 → 261 PASS。
+- **工具教训**：用 Python 按行号替换大区块时残留了一个孤立 `}`，`node --check` 竟未报错，但 Chromium 加载 ESM 时报 `SyntaxError: Unexpected token 'var'`、body.ready 未添加。`smoke:boot` 抓到异常，再用临时 CDP 脚本读 `Runtime.exceptionThrown` 定位并修复。**结论：大区块替换后必须跑打包烟测；CDP 异常读取是定位 renderer ESM 语法错误的有效手段。**
+- **打包验证**：`dist-spike18` asar 含 `\src\daily.mjs`，UI 烟测全 PASS。
+- **行数**：`renderer.js` 1780 → 1662 行（-118）。
+
+## 二十、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
