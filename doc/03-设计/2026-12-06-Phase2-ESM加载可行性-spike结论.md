@@ -52,7 +52,7 @@ moduleSeesWindow=true
 | `npm test` | 234/234 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 + ipcBackup 11 + ipcSync 8 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike12`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike14`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -162,7 +162,17 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包验证**：`dist-spike12` asar 含 `\main\ipc-sync.mjs`，UI 烟测全 PASS。
 - **里程碑**：`main.js` 537 → **495 行**；`ipcMain.handle` 在 main.js 中**归零**，32/32 个 handler 全部迁入 5 个 IPC 模块（window/app/data/backup/sync）。
 
-## 十五、对 Phase 2 后续切片的建议
+## 十五、追加切片：styles.css 机械拆分（CSS 达标）
+
+第 12 个切片把 `styles.css`（1648 行）机械拆成 7 个连续片段：
+
+- **拆分**：`src/styles/{base,components,tasks,reports,settings,widget,extras}.css`，按原文件行号连续切分，**拼接后与原文件完全一致**（44,574 字符逐字相同），不做任何格式化或死代码清理。
+- **加载**：`index.html` 按原顺序加载 7 个 `<link>`，层叠顺序与单文件完全相同。
+- **测试适配**：`src/cleanup.test.js` 改为读 `src/styles/` 下全部 CSS 片段拼接，断言语义不变。
+- **打包 UI 烟测抓错**：首次打包烟测失败——「自托管字体真实加载成功」，根因是 `base.css` 从 `src/` 移到 `src/styles/` 后，字体相对路径 `../assets/fonts/` 少一层，应为 `../../assets/fonts/`。修正后重打包全 PASS。**这是打包版 UI 烟测第三次抓到单测/启动烟测覆盖不到的迁移错误（相对路径），印证其对资源类切片不可替代。**
+- **结果**：7 个 CSS 文件 94–293 行，均 < 600 行；`styles.css` 已删除。
+
+## 十六、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
