@@ -8,6 +8,7 @@ import { createIpcBridge } from './ipcBridge.mjs';
 import { createDaily } from './daily.mjs';
 import { createWeekly } from './weekly.mjs';
 import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptText } from './backupDisplay.mjs';
+import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
 
 (function () {
   'use strict';
@@ -166,13 +167,12 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
 
   function renderHeader() {
     state.today = TM.todayString();
-    if (D['head-date']) D['head-date'].textContent = mmdd(state.today) + ' ' + weekdayOf(state.today);
+    if (D['head-date']) D['head-date'].textContent = headerDateText(state.today);
   }
 
   // 顶栏实时时钟（HH:MM），每秒刷新一次
   function tickClock() {
-    var now = new Date();
-    var text = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    var text = clockText(new Date());
     if (D['head-clock']) D['head-clock'].textContent = text;
     if (D['w-clock']) D['w-clock'].textContent = text;
   }
@@ -184,9 +184,9 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
 
   function renderPinButton() {
     if (!D['btn-pin']) return;
-    var on = !!state.settings.alwaysOnTop;
-    D['btn-pin'].setAttribute('aria-pressed', String(on));
-    D['btn-pin'].setAttribute('title', on ? '取消窗口置顶' : '窗口置顶');
+    var attrs = pinButtonAttrs(state.settings.alwaysOnTop);
+    D['btn-pin'].setAttribute('aria-pressed', attrs.ariaPressed);
+    D['btn-pin'].setAttribute('title', attrs.title);
   }
 
   async function togglePin() {
@@ -211,7 +211,7 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
   }
 
   async function switchTab(name) {
-    if (['task', 'daily', 'weekly'].indexOf(name) < 0) return;
+    if (!validTab(name)) return;
     // 切走之前先把待保存的输入落盘，避免丢字
     await flushDailySave();
     await flushWeeklyPlan();
@@ -231,7 +231,7 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
   // 从收起态一步进入某个视图：先展开面板，再切 Tab。
   // 手柄快捷入口与托盘/主进程的 open-tab 共用，避免「点了没反应」。
   async function openView(tab) {
-    if (['task', 'daily', 'weekly'].indexOf(tab) < 0) return;
+    if (!validTab(tab)) return;
     if (!state.settings.widget.expanded) await toggleExpand();
     await switchTab(tab);
   }
@@ -281,7 +281,7 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
       return;
     }
 
-    var category = D['qa-category'].value || state.settings.categories[0] || '未分类';
+    var category = D['qa-category'].value || categoryFallback(state.settings.categories, '未分类');
     // 收起态速记默认记在「当前查看的那一天」，避免新任务无截止日而从挂件消失
     var due = D['qa-date'].value;
     if (!due && !state.settings.widget.expanded) due = state.viewDay || state.today;
