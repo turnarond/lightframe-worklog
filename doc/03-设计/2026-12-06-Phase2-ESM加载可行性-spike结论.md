@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 215/215 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 条单测） |
+| `npm test` | 226/226 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 + ipcBackup 11 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike10`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike11`） | 全 PASS，含日期选择器 42 格、外部关闭、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -141,7 +141,19 @@ IPC 已从 32 个内联 handler 抽出 15 个（窗口类 6 + 应用类 9），�
 
 IPC 已从 32 个内联 handler 抽出 21 个（窗口 6 + 应用 9 + 数据 6），剩余 11 个（同步 4 / 备份 7）。
 
-## 十三、对 Phase 2 后续切片的建议
+## 十三、追加切片：备份类 IPC 工厂化（main.js 跌破 600 行）
+
+第 10 个切片把 IPC 中最大的备份类 handler 整块抽出：
+
+- **切片**：8 个 `backup:*` handler → `main/ipc-backup.mjs`，导出 `registerBackupIpc({...})` 工厂（20 个注入依赖）。
+- **消除重复**：`backup:restore` 与 `backup:import` 原本各有一份"恢复后重载状态"流程（重载 settings→暂停同步→清 meta→重载 tasks/logs→推送 refresh/data:status/sync:status），抽出共用内部函数 `reloadAfterRestore()`，两处复用。
+- **TDD**：新增 `src/ipcBackup.test.js` 十一条单测（注册完整性、list/create、忙碌拒绝、export 取消/写文件、previewImport、restore 成功/失败回滚、import、exportCorrupt 无损坏、openDir），先红后绿，`npm test` 215 → 226 PASS。
+- **打包验证**：`dist-spike11` asar 含 `\main\ipc-backup.mjs`，UI 烟测全 PASS。
+- **里程碑**：`main.js` 631 → **537 行**，成功跌破工程手册 600 行阈值。
+
+IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 + 备份 8），剩余 3 个同步类（`sync:apply/clear/now/resume` 中除 apply 相关外的 3 个；`sync:apply` 因含同步码校验逻辑较多，或已在同步切片中处理）。
+
+## 十四、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
