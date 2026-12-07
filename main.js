@@ -35,6 +35,7 @@ const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('.
 const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
+const { registerBackupIpc } = require('./main/ipc-backup.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -428,133 +429,31 @@ function registerIpc() {
     return { ok: true };
   });
 
-  // ---------- 数据备份 / 恢复 ----------
-  ipcMain.handle('backup:list', async function () {
-    return {
-      ok: true,
-      items: await backupManager.list(),
-      usage: await backupManager.spaceUsage()
-    };
-  });
-
-  ipcMain.handle('backup:create', async function () {
-    if (dataBusy) return { ok: false, error: '正在恢复数据，请稍候再试' };
-    const r = await backupManager.beforeWrite('manual');
-    return { ok: true, created: r.created, id: r.id || null };
-  });
-
-  ipcMain.handle('backup:restore', async function (_event, id) {
-    if (dataBusy) return { ok: false, error: '正在处理另一个恢复任务' };
-    const previousPaused = settings.syncPaused;
-    dataBusy = true;
-    settings.syncPaused = true;
-    try {
-      const result = await backupManager.restore(id);
-      const s = await stores.settings.loadWithStatus();
-      dataStatus.settings = s;
-      settings = normalizeStartupSettings(s.data || JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-      settings.syncPaused = true;
-      await stores.settings.save(settings);
-      await syncMetaStore.save(defaultSyncMeta());
-      dataStatus.tasks = await stores.tasks.loadWithStatus();
-      dataStatus.logs = await stores.logs.loadWithStatus();
-      dataStatus.settings = await stores.settings.loadWithStatus();
-      tasksCache = dataStatus.tasks.data;
-      logsCache = dataStatus.logs.data;
-      sendToMain('refresh');
-      sendToMain('data:status', dataStatus);
-      sendToMain('sync:status', { state: 'paused' });
-      return { ok: true, preRestoreId: result.preRestoreId, restoredFiles: result.restoredFiles, syncPaused: true };
-    } catch (err) {
-      settings.syncPaused = previousPaused;
-      sendToMain('sync:status', { state: previousPaused ? 'paused' : 'idle' });
-      throw err;
-    } finally {
-      dataBusy = false;
-    }
-  });
-
-  ipcMain.handle('backup:export', async function (_event, id, includeSecrets) {
-    const out = await backupManager.exportBundle(id, { includeSecrets: !!includeSecrets });
-    const picked = await dialog.showSaveDialog({
-      defaultPath: out.filename,
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    });
-    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-    await fsp.writeFile(picked.filePath, out.text, 'utf8');
-    return { ok: true, path: picked.filePath };
-  });
-
-  ipcMain.handle('backup:previewImport', async function (_event, text) {
-    const parsed = await backupManager.importBundle(text);
-    return { ok: true, summary: parsed.summary };
-  });
-
-  ipcMain.handle('backup:import', async function (_event, text) {
-    if (dataBusy) return { ok: false, error: '正在处理另一个恢复任务' };
-    const parsed = await backupManager.importBundle(text);
-    const previousPaused = settings.syncPaused;
-    dataBusy = true;
-    settings.syncPaused = true;
-    try {
-      const result = await backupManager.restoreBundle(parsed.bundle);
-      const s = await stores.settings.loadWithStatus();
-      dataStatus.settings = s;
-      settings = normalizeStartupSettings(s.data || JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-      settings.syncPaused = true;
-      await stores.settings.save(settings);
-      await syncMetaStore.save(defaultSyncMeta());
-      dataStatus.tasks = await stores.tasks.loadWithStatus();
-      dataStatus.logs = await stores.logs.loadWithStatus();
-      dataStatus.settings = await stores.settings.loadWithStatus();
-      tasksCache = dataStatus.tasks.data;
-      logsCache = dataStatus.logs.data;
-      sendToMain('refresh');
-      sendToMain('data:status', dataStatus);
-      sendToMain('sync:status', { state: 'paused' });
-      return {
-        ok: true,
-        taskCount: parsed.summary.taskCount,
-        logDays: parsed.summary.logDays,
-        preRestoreId: result.preRestoreId,
-        syncPaused: true
-      };
-    } catch (err) {
-      settings.syncPaused = previousPaused;
-      sendToMain('sync:status', { state: previousPaused ? 'paused' : 'idle' });
-      throw err;
-    } finally {
-      dataBusy = false;
-    }
-  });
-
-  ipcMain.handle('backup:openDir', async function () {
-    await shell.openPath(path.join(app.getPath('userData'), 'backups'));
-    return true;
-  });
-
-  ipcMain.handle('backup:exportCorrupt', async function () {
-    const userData = app.getPath('userData');
-    const names = { tasks: 'tasks.json', logs: 'dailyLogs.json', settings: 'settings.json' };
-    const files = {};
-    for (const kind of Object.keys(names)) {
-      if (!dataStatus[kind] || !dataStatus[kind].corrupt) continue;
-      try {
-        files[names[kind]] = await fsp.readFile(path.join(userData, names[kind]), 'utf8');
-      } catch (e) {
-        files[names[kind]] = '';
-      }
-    }
-    if (!Object.keys(files).length) return { ok: false, error: '没有损坏文件' };
-    const picked = await dialog.showSaveDialog({
-      defaultPath: 'lightframe-corrupt-' + Date.now() + '.json',
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    });
-    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-    await fsp.writeFile(picked.filePath, JSON.stringify({
-      format: 'lightframe-corrupt', exportedAt: new Date().toISOString(), files
-    }, null, 2), 'utf8');
-    return { ok: true, path: picked.filePath };
+  // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
+  registerBackupIpc({
+    ipcMain: ipcMain,
+    backupManager: backupManager,
+    stores: stores,
+    syncMetaStore: syncMetaStore,
+    defaultSyncMeta: defaultSyncMeta,
+    normalizeSettings: normalizeStartupSettings,
+    defaultSettings: () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+    getDataStatus: () => dataStatus,
+    getSettings: () => settings,
+    setSettings: (v) => { settings = v; },
+    getTasks: () => tasksCache,
+    setTasks: (v) => { tasksCache = v; },
+    getLogs: () => logsCache,
+    setLogs: (v) => { logsCache = v; },
+    getDataBusy: () => dataBusy,
+    setDataBusy: (v) => { dataBusy = v; },
+    applyAllSettings: applyAllSettings,
+    sendToMain: sendToMain,
+    dialog: dialog,
+    shell: shell,
+    fsp: fsp,
+    path: path,
+    getUserData: () => app.getPath('userData')
   });
 
   // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs
