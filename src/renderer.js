@@ -5,6 +5,7 @@ import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
 import { createToast } from './toast.mjs';
 import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
 import { createIpcBridge } from './ipcBridge.mjs';
+import { createDaily } from './daily.mjs';
 
 (function () {
   'use strict';
@@ -929,115 +930,24 @@ import { createIpcBridge } from './ipcBridge.mjs';
     D['task-editor'].setAttribute('data-new', '1');   // 须在 openEditor 之后（它会先清掉该标记）
   }
 
-  /* ============ 渲染 · 日报 ============ */
-
-  var dailyTimer = null;
-  var dailyDirty = false;
-  var dailyHintTimer = null;
+  /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
 
   function setSaveHint(node, text, saved) {
     node.textContent = text;
     node.classList.toggle('saved', !!saved);
   }
 
-  function renderDailySummary() {
-    var data = RP.buildDaily(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-    D['daily-total'].textContent = String(data.total);
-    D['daily-ai'].textContent = RP.buildDailySummary(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-
-    var box = D['daily-summary'];
-    clear(box);
-
-    if (!data.completedByCategory.length) {
-      box.appendChild(el('p', { class: 'empty', text: '今天还没有完成的任务，完成一项后会出现在这里' }));
-      return;
-    }
-    data.completedByCategory.forEach(function (group) {
-      group.tasks.forEach(function (task) {
-        box.appendChild(el('div', { class: 'sum-line' }, [
-          el('span', { class: 'sum-dot', text: '·' }),
-          el('span', { class: 'sum-cat', text: '[' + group.category + ']' }),
-          el('span', { class: 'sum-title', text: task.title })
-        ]));
-      });
-    });
-  }
-
-  function renderDaily() {
-    D['daily-label'].textContent = dateLongCN(state.dailyDate);
-    var entry = state.logs[state.dailyDate] || {};
-
-    // 正在输入的框不回写，避免光标跳动
-    if (document.activeElement !== D['daily-progress']) D['daily-progress'].value = entry.progress || '';
-    if (document.activeElement !== D['daily-issues']) D['daily-issues'].value = entry.issues || '';
-    if (document.activeElement !== D['daily-plan']) D['daily-plan'].value = entry.plan || '';
-
-    renderDailySummary();
-    setSaveHint(D['daily-hint'], '输入后自动保存', false);
-  }
-
-  function scheduleDailySave() {
-    dailyDirty = true;
-    if (dailyTimer) clearTimeout(dailyTimer);
-    dailyTimer = setTimeout(function () {
-      dailyTimer = null;
-      flushDailySave();
-    }, 600);
-  }
-
-  async function flushDailySave() {
-    if (dailyTimer) {
-      clearTimeout(dailyTimer);
-      dailyTimer = null;
-    }
-    if (!dailyDirty) return;
-    dailyDirty = false;
-
-    var date = state.dailyDate;
-    var entry = {
-      date: date,
-      progress: D['daily-progress'].value,
-      issues: D['daily-issues'].value,
-      plan: D['daily-plan'].value,
-      updatedAt: new Date().toISOString()
-    };
-
-    // 三栏全空且此前没有记录 -> 不制造空日志
-    var blank = !entry.progress.trim() && !entry.issues.trim() && !entry.plan.trim();
-    if (blank && !state.logs[date]) return;
-
-    state.logs[date] = entry;
-    if (!await writeApi('saveLogs', state.logs)) {
-      setSaveHint(D['daily-hint'], '保存失败，请重试', false);
-      return;
-    }
-
-    setSaveHint(D['daily-hint'], '已自动保存', true);
-    if (dailyHintTimer) clearTimeout(dailyHintTimer);
-    dailyHintTimer = setTimeout(function () {
-      setSaveHint(D['daily-hint'], '输入后自动保存', false);
-      dailyHintTimer = null;
-    }, 2000);
-  }
-
-  async function goDaily(dateStr) {
-    if (!dateStr || dateStr === state.dailyDate) return;
-    await flushDailySave();
-    state.dailyDate = dateStr;
-    renderDaily();
-  }
-
-  async function copyDaily() {
-    await flushDailySave();
-    try {
-      var data = RP.buildDaily(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-      var summary = RP.buildDailySummary(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-      await copyText(summary + '\n\n' + RP.formatDaily(data), '已复制日报');
-    } catch (err) {
-      console.error('[光影] 生成日报失败', err);
-      showToast('生成日报失败', 'error');
-    }
-  }
+  var daily = createDaily({
+    getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
+    dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
+    showToast: showToast, document: document
+  });
+  function renderDailySummary() { return daily.renderDailySummary(); }
+  function renderDaily() { return daily.renderDaily(); }
+  function scheduleDailySave() { return daily.scheduleDailySave(); }
+  function flushDailySave() { return daily.flushDailySave(); }
+  function goDaily(dateStr) { return daily.goDaily(dateStr); }
+  function copyDaily() { return daily.copyDaily(); }
 
   /* ============ 渲染 · 周报 ============ */
 

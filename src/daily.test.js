@@ -1,0 +1,128 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('./daily.mjs');
+
+function fakeNode() {
+  return {
+    textContent: '', value: '', children: [], classes: {},
+    classList: { toggle(name, on) { this._owner.classes[name] = on; } },
+    appendChild(c) { this.children.push(c); }
+  };
+}
+
+function harness(overrides) {
+  const nodes = {};
+  ['daily-total', 'daily-ai', 'daily-summary', 'daily-label',
+    'daily-progress', 'daily-issues', 'daily-plan', 'daily-hint'].forEach((k) => {
+    const n = fakeNode();
+    n.classList._owner = n;
+    nodes[k] = n;
+  });
+  const state = {
+    tasks: [], logs: {}, dailyDate: '2026-12-07',
+    settings: { weeklyPlans: {} }
+  };
+  const RP = {
+    buildDaily: () => ({ total: 3, completedByCategory: [] }),
+    buildDailySummary: () => 'AI 摘要',
+    formatDaily: (d) => '日报 ' + d.total
+  };
+  const writes = [];
+  const copies = [];
+  const timers = [];
+  const opts = Object.assign({
+    getState: () => state,
+    getD: () => nodes,
+    RP: RP,
+    el: (tag, attrs, children) => ({ tag, attrs, children }),
+    clear: (n) => { n.children.length = 0; },
+    dateLongCN: (s) => s,
+    writeApi: async (m, v) => { writes.push({ m, v }); return true; },
+    copyText: async (t, ok) => { copies.push({ t, ok }); },
+    showToast: () => {},
+    document: { activeElement: (overrides && overrides.activeElement) || null },
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {},
+    consoleError: () => {}
+  }, overrides || {});
+  return { mod: D.createDaily(opts), nodes, state, writes, copies, timers };
+}
+
+test('renderDaily: 渲染标签、汇总与空态', () => {
+  const h = harness();
+  h.mod.renderDaily();
+  assert.equal(h.nodes['daily-label'].textContent, '2026-12-07');
+  assert.equal(h.nodes['daily-total'].textContent, '3');
+  assert.equal(h.nodes['daily-ai'].textContent, 'AI 摘要');
+  assert.equal(h.nodes['daily-summary'].children[0].attrs.class, 'empty');
+  assert.equal(h.nodes['daily-hint'].textContent, '输入后自动保存');
+});
+
+test('renderDaily: 聚焦时不回写、失焦时回写', () => {
+  // 失焦：activeElement 为 null，回写已保存值
+  const h = harness();
+  h.state.logs['2026-12-07'] = { progress: '原值', issues: '', plan: '' };
+  h.nodes['daily-progress'].value = '正在输入';
+  h.mod.renderDaily();
+  assert.equal(h.nodes['daily-progress'].value, '原值', '失焦时回写已保存值');
+
+  // 聚焦：activeElement 为输入框，保留用户输入
+  const focused = harness();
+  focused.state.logs['2026-12-07'] = { progress: '原值', issues: '', plan: '' };
+  focused.nodes['daily-progress'].value = '正在输入';
+  const modFocused = D.createDaily({
+    getState: () => focused.state, getD: () => focused.nodes,
+    RP: { buildDaily: () => ({ total: 0, completedByCategory: [] }), buildDailySummary: () => '' },
+    el: () => ({}), clear: () => {}, dateLongCN: (s) => s,
+    writeApi: async () => true, copyText: async () => {}, showToast: () => {},
+    document: { activeElement: focused.nodes['daily-progress'] }
+  });
+  modFocused.renderDaily();
+  assert.equal(focused.nodes['daily-progress'].value, '正在输入', '聚焦时保留用户输入');
+});
+
+test('flushDailySave: 三栏全空且无原记录时不制造空日志', async () => {
+  const h = harness();
+  h.nodes['daily-progress'].value = '';
+  h.nodes['daily-issues'].value = '';
+  h.nodes['daily-plan'].value = '';
+  await h.mod.flushDailySave();
+  assert.equal(h.writes.length, 0);
+});
+
+test('flushDailySave: 有内容时落盘并提示已保存', async () => {
+  const h = harness();
+  h.mod.scheduleDailySave();
+  h.nodes['daily-progress'].value = '进展';
+  await h.mod.flushDailySave();
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].v['2026-12-07'].progress, '进展');
+  assert.equal(h.nodes['daily-hint'].textContent, '已自动保存');
+});
+
+test('flushDailySave: 落盘失败时提示', async () => {
+  const h = harness({ writeApi: async () => false });
+  h.mod.scheduleDailySave();
+  h.nodes['daily-progress'].value = '进展';
+  await h.mod.flushDailySave();
+  assert.match(h.nodes['daily-hint'].textContent, /保存失败/);
+});
+
+test('goDaily: 切换日期前先 flush 再 rerender', async () => {
+  const h = harness();
+  h.mod.scheduleDailySave();
+  h.nodes['daily-progress'].value = '进展';
+  await h.mod.goDaily('2026-12-08');
+  assert.equal(h.state.dailyDate, '2026-12-08');
+  assert.equal(h.nodes['daily-label'].textContent, '2026-12-08');
+  assert.equal(h.writes.length, 1);
+});
+
+test('copyDaily: 生成摘要并复制', async () => {
+  const h = harness();
+  await h.mod.copyDaily();
+  assert.equal(h.copies.length, 1);
+  assert.match(h.copies[0].t, /AI 摘要/);
+  assert.equal(h.copies[0].ok, '已复制日报');
+});
