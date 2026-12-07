@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 234/234 PASS（timeUtils 3 + reminders 7 + tray 4 + windowConfig 7 + ipcWindow 8 + ipcApp 10 + ipcData 7 + ipcBackup 11 + ipcSync 8 条单测） |
+| `npm test` | 240/240 PASS（main 侧 65 条 + toast 6 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike14`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike15`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -172,7 +172,19 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包 UI 烟测抓错**：首次打包烟测失败——「自托管字体真实加载成功」，根因是 `base.css` 从 `src/` 移到 `src/styles/` 后，字体相对路径 `../assets/fonts/` 少一层，应为 `../../assets/fonts/`。修正后重打包全 PASS。**这是打包版 UI 烟测第三次抓到单测/启动烟测覆盖不到的迁移错误（相对路径），印证其对资源类切片不可替代。**
 - **结果**：7 个 CSS 文件 94–293 行，均 < 600 行；`styles.css` 已删除。
 
-## 十六、对 Phase 2 后续切片的建议
+## 十六、追加切片：renderer toast 提示模块
+
+第 13 个切片从 renderer.js 抽出提示系统：
+
+- **切片**：`showToast` + `toastTimer`（30 行）→ `src/toast.mjs`，导出 `createToast({getNode,document,setTimeout,clearTimeout})` 工厂；renderer 用工厂创建实例并保留 `showToast()` 包装函数，约 30 处调用点无需改动。
+- **死代码清理**：未使用的 `conflictToastCache` 顺带删除。
+- **TDD**：新增 `src/toast.test.js` 六条单测（无节点静默、内容与 kind、action 按钮、点击后移除 show、2200ms/6000ms 超时），先红后绿，`npm test` 234 → 240 PASS。
+- **打包验证**：`dist-spike15` asar 含 `\src\toast.mjs`，UI 烟测全 PASS（含「撤销提示可点」「撤销后任务恢复」两条依赖 toast 的断言）。
+- **行数**：`renderer.js` 1865 → 1839 行。
+
+这是 renderer 层的首个切片，验证了 renderer 也能沿用"依赖注入工厂 + 保留调用接口"的渐进模式。
+
+## 十七、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
