@@ -36,6 +36,7 @@ const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
 const { registerBackupIpc } = require('./main/ipc-backup.mjs');
+const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -371,62 +372,16 @@ function registerIpc() {
     getSyncBridge: () => syncBridge
   });
 
-  ipcMain.handle('sync:apply', async function (_event, payload) {
-    assertWritable('settings');
-    const code = SyncCode.normalizeSyncCode(payload && payload.code);
-    const serverUrl = String((payload && payload.serverUrl) || '').trim().replace(/\/$/, '');
-    if (!SyncCode.isValidSyncCode(code)) return { ok: false, error: '同步码格式不正确' };
-    if (!serverUrl) return { ok: false, error: '请填写服务器地址' };
-    const previous = { syncCode: settings.syncCode, serverUrl: settings.serverUrl, syncPaused: settings.syncPaused };
-    settings.syncCode = code;
-    settings.serverUrl = serverUrl;
-    settings.syncPaused = false;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      Object.assign(settings, previous);
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    if (syncBridge) {
-      syncBridge.setAuth(serverUrl, code);
-      try { await syncBridge.seedIfFirstSync(); } catch (e) { console.warn('[sync] 首次同步：', e && e.message); }
-      await runSync();
-    }
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:clear', async function () {
-    assertWritable('settings');
-    const previous = { syncCode: settings.syncCode, serverUrl: settings.serverUrl };
-    settings.syncCode = '';
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      Object.assign(settings, previous);
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    if (syncBridge) syncBridge.setAuth('', null);
-    sendToMain('sync:status', { state: 'idle' });
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:now', async function () {
-    await runSync();
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:resume', async function () {
-    assertWritable('settings');
-    const previous = settings.syncPaused;
-    settings.syncPaused = false;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      settings.syncPaused = previous;
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    runSync();
-    return { ok: true };
+  // 同步类 IPC（sync:*）见 main/ipc-sync.mjs
+  registerSyncIpc({
+    ipcMain: ipcMain,
+    assertWritable: assertWritable,
+    SyncCode: SyncCode,
+    getSettings: () => settings,
+    persistSettingsStrict: persistSettingsStrict,
+    getSyncBridge: () => syncBridge,
+    runSync: runSync,
+    sendToMain: sendToMain
   });
 
   // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
