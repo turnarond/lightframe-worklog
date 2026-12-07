@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 240/240 PASS（main 侧 65 条 + toast 6 条单测） |
+| `npm test` | 246/246 PASS（main 侧 65 条 + toast 6 + settingsMerge 6 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike15`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike16`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -184,7 +184,16 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 
 这是 renderer 层的首个切片，验证了 renderer 也能沿用"依赖注入工厂 + 保留调用接口"的渐进模式。
 
-## 十七、对 Phase 2 后续切片的建议
+## 十七、追加切片：renderer 设置合并纯函数
+
+第 14 个切片从 renderer.js 抽出 `mergeSettings`：
+
+- **切片**：本地 42 行 `mergeSettings(raw)` → `src/settingsMerge.mjs`，导出 `mergeSettings(raw, defaults)`（默认值参数注入、不修改入参）；renderer 保留 1 行包装函数，调用点不变。
+- **TDD**：新增 `src/settingsMerge.test.js` 六条单测（默认补全、非法分类清理、widget 类型校验、sync/backup 保留、weeklyPlans 数组回退、不改入参），先红后绿，`npm test` 240 → 246 PASS。
+- **打包验证**：`dist-spike16` asar 含 `\src\settingsMerge.mjs`，UI 烟测全 PASS。
+- **行数**：`renderer.js` 1839 → 1803 行。
+
+## 十八、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
