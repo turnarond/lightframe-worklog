@@ -49,10 +49,10 @@ moduleSeesWindow=true
 
 | 项目 | 结果 |
 |---|---|
-| `npm test` | 273/273 PASS（main 侧 65 + toast 6 + settingsMerge 6 + ipcBridge 8 + daily 7 + weekly 7 + backupDisplay 5 条单测） |
+| `npm test` | 278/278 PASS（main 侧 65 + renderer 侧 78 条单测） |
 | 逐文件 `node --check` | 48 文件全 PASS（Node 24 可解析 ESM 语法） |
 | `npm run smoke:boot` | PASS，页面 ready（曾抓到托盘遗漏调用与窗口常量重复声明并修复） |
-| 打包版 UI 烟测（便携包 `dist-spike20`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、日报、周报、备份显示、全部日期相关断言；无 console.error |
+| 打包版 UI 烟测（便携包 `dist-spike21`） | 全 PASS，含日期选择器 42 格、外部关闭、字体加载、撤销提示、设置合并、IPC 包装、日报、周报、备份显示、顶栏显示、全部日期相关断言；无 console.error |
 
 ## 五、追加切片：main.js 时间纯函数（主进程 ESM 验证）
 
@@ -233,7 +233,18 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **打包验证**：`dist-spike20` asar 含 `\src\backupDisplay.mjs`，UI 烟测全 PASS。
 - **行数**：`renderer.js` 1547 → 1537 行。
 
-## 二十二、对 Phase 2 后续切片的建议
+## 二十二、追加切片：顶栏显示纯函数
+
+第 19 个切片从 renderer.js 抽出顶栏/速记条显示逻辑：
+
+- **切片**：时钟文案、顶栏日期文案、置顶按钮属性、Tab 校验、分类回退 → `src/headerDisplay.mjs`（5 个纯函数），renderer 替换 5 处内联表达式。
+- **TDD**：新增 `src/headerDisplay.test.js` 五条单测，先红后绿，`npm test` 273 → 278 PASS。
+- **打包验证**：`dist-spike21` UI 烟测全 PASS。
+- **行数**：`renderer.js` 行数不变（1537 行）——这是纯表达式替换，价值在测试覆盖而非减行。
+
+**这是一次信号**：renderer 剩余代码中，"可无损提取且不减行"的纯函数已接近枯竭；再往下要么做大规模 DOM 层重构（收益不确定、风险高），要么接受 renderer 无法在合理成本内降到 600 行。
+
+## 二十三、对 Phase 2 后续切片的建议
 
 1. **采用 ESM 路线**：renderer 已验证 `type="module"` + `import`；main 已验证 `require(esm)`。后续 `main.js` 的窗口/托盘/提醒/IPC 切片可用 `.mjs` 模块 + `require(esm)` 同步引入，无需改 CommonJS 入口。
 2. **打包白名单先行**：任何新增目录（如 `main/`）必须先加入 `package.json` 的 `build.files`，否则打包后启动崩溃；建议把"asar 内容断言"纳入切片门禁。
