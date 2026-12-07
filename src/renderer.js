@@ -4,6 +4,7 @@
 import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
 import { createToast } from './toast.mjs';
 import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
+import { createIpcBridge } from './ipcBridge.mjs';
 
 (function () {
   'use strict';
@@ -129,45 +130,19 @@ import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
   var toast = createToast({ getNode: () => D.toast, document: document });
   function showToast(message, kind, action) { toast.showToast(message, kind, action); }
 
-  /* ============ IPC 包装 ============ */
+  /* ============ IPC 包装（逻辑在 src/ipcBridge.mjs） ============ */
 
-  async function apiCall(method, fallback) {
-    var fn = bridge[method];
-    if (typeof fn !== 'function') return fallback;
-    var args = Array.prototype.slice.call(arguments, 2);
-    try {
-      var out = await fn.apply(bridge, args);
-      return out === undefined ? fallback : out;
-    } catch (err) {
-      console.error('[光影] ' + method + ' 调用失败', err);
-      showToast((API_LABEL[method] || '操作') + '失败', 'error');
-      return fallback;
-    }
+  var ipc = createIpcBridge({
+    bridge: bridge,
+    showToast: showToast,
+    API_LABEL: API_LABEL,
+    createWriter: window.ApiWrite && window.ApiWrite.createWriter
+  });
+  function apiCall(method, fallback) {
+    return ipc.apiCall.apply(ipc, arguments);
   }
-
-  // 写操作专用：失败返回 false 并明确提示，避免「落盘失败却报已保存」
-  var writeApi = (window.ApiWrite && window.ApiWrite.createWriter)
-    ? window.ApiWrite.createWriter(bridge, {
-        onError: function (method, err) {
-          console.error('[光影] ' + method + ' 写入失败', err);
-          showToast((API_LABEL[method] || '保存') + '失败，改动可能未保存，请重试', 'error');
-        }
-      })
-    : function () { return Promise.resolve(true); };
-
-  async function copyText(text, okMessage) {
-    if (typeof bridge.copyText !== 'function') {
-      showToast('当前环境不支持复制', 'error');
-      return;
-    }
-    try {
-      await bridge.copyText(text);
-      showToast(okMessage || '已复制', 'ok');
-    } catch (err) {
-      console.error('[光影] 复制失败', err);
-      showToast('复制失败', 'error');
-    }
-  }
+  var writeApi = ipc.writeApi;
+  function copyText(text, okMessage) { return ipc.copyText(text, okMessage); }
 
   /* ============ 设置读写 ============ */
 
