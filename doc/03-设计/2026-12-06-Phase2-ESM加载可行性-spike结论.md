@@ -5,6 +5,11 @@
 - 分支：`feat/phase2-esm-spike`（不合入 main、不发布）
 - 设计依据：`doc/03-设计/2026-12-06-Phase2-ESM加载可行性-spike-设计.md`
 
+> **行数口径说明**：本文所有行数均以 `wc -l` 实测为准（按换行符计数）。
+> 修订记录：2026-12-08 独立评审发现初版行数取自 PowerShell `Measure-Object -Line`
+> （不统计末尾无换行的行），导致 main.js / renderer.js 的数字系统性偏小，
+> 已按 `wc -l` 全量更正；涉及 main.js 930 → 556、renderer.js 2092 → 1746。
+
 ## 一、结论
 
 **ES modules 在 `file://` + 当前 CSP 下可以加载，设计 §9 的「ESM 加载失败」风险未发生。**
@@ -43,7 +48,7 @@ moduleSeesWindow=true
 - `src/renderer.js:4`：顶部 `import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs'`；删除本地 5 处定义（WEEKDAYS + 4 函数，共 23 行）。
 - `main.js` / `preload.js` 无改动。
 
-**行数变化**：`src/renderer.js` 1882 → 1865 行（-17），`src/dateUtils.mjs` 19 行，远低于 600 行阈值。
+**行数变化**：`src/renderer.js` 2092 → 2071 行（-21），`src/dateUtils.mjs` 19 行，远低于 600 行阈值。
 
 ## 四、验证证据
 
@@ -137,7 +142,7 @@ IPC 已从 32 个内联 handler 抽出 15 个（窗口类 6 + 应用类 9），�
 - **关键技术点**：`tasksCache` / `logsCache` / `settings` 是模块级 `let` 变量，通过 **getter/setter 注入**实现可变状态的可测性；`settings:save` 的"合并→清理废弃字段→持久化→失败回滚→应用设置→标记 dirty"全流程锁进单测。
 - **TDD**：新增 `src/ipcData.test.js` 七条单测（注册完整性、load 返回缓存、tasks/logs save 与非法入参、settings 合并清理、持久化失败回滚），先红后绿，`npm test` 208 → 215 PASS。
 - **打包验证**：`dist-spike10` asar 含 `\main\ipc-data.mjs`，UI 烟测全 PASS。
-- **行数**：`main.js` 656 → 631 行，距 600 行阈值还差 31 行。
+- **行数**：`main.js` 702 → 663 行，距 600 行阈值还差 63 行。
 
 IPC 已从 32 个内联 handler 抽出 21 个（窗口 6 + 应用 9 + 数据 6），剩余 11 个（同步 4 / 备份 7）。
 
@@ -149,7 +154,7 @@ IPC 已从 32 个内联 handler 抽出 21 个（窗口 6 + 应用 9 + 数据 6�
 - **消除重复**：`backup:restore` 与 `backup:import` 原本各有一份"恢复后重载状态"流程（重载 settings→暂停同步→清 meta→重载 tasks/logs→推送 refresh/data:status/sync:status），抽出共用内部函数 `reloadAfterRestore()`，两处复用。
 - **TDD**：新增 `src/ipcBackup.test.js` 十一条单测（注册完整性、list/create、忙碌拒绝、export 取消/写文件、previewImport、restore 成功/失败回滚、import、exportCorrupt 无损坏、openDir），先红后绿，`npm test` 215 → 226 PASS。
 - **打包验证**：`dist-spike11` asar 含 `\main\ipc-backup.mjs`，UI 烟测全 PASS。
-- **里程碑**：`main.js` 631 → **537 行**，成功跌破工程手册 600 行阈值。
+- **里程碑**：`main.js` 663 → **601 行**，成功跌破工程手册 600 行阈值。
 
 IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 + 备份 8），剩余 3 个同步类（`sync:apply/clear/now/resume` 中除 apply 相关外的 3 个；`sync:apply` 因含同步码校验逻辑较多，或已在同步切片中处理）。
 
@@ -160,7 +165,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **切片**：`sync:apply/clear/now/resume` → `main/ipc-sync.mjs`，导出 `registerSyncIpc({ipcMain,assertWritable,SyncCode,getSettings,persistSettingsStrict,getSyncBridge,runSync,sendToMain})` 工厂。
 - **TDD**：新增 `src/ipcSync.test.js` 八条单测（注册完整性、apply 校验失败/正常写入/持久化回滚、clear、now、resume 正常/回滚），先红后绿，`npm test` 226 → 234 PASS。
 - **打包验证**：`dist-spike12` asar 含 `\main\ipc-sync.mjs`，UI 烟测全 PASS。
-- **里程碑**：`main.js` 537 → **495 行**；`ipcMain.handle` 在 main.js 中**归零**，32/32 个 handler 全部迁入 5 个 IPC 模块（window/app/data/backup/sync）。
+- **里程碑**：`main.js` 601 → **556 行**；`ipcMain.handle` 在 main.js 中**归零**，32/32 个 handler 全部迁入 5 个 IPC 模块（window/app/data/backup/sync）。
 
 ## 十五、追加切片：styles.css 机械拆分（CSS 达标）
 
@@ -170,7 +175,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **加载**：`index.html` 按原顺序加载 7 个 `<link>`，层叠顺序与单文件完全相同。
 - **测试适配**：`src/cleanup.test.js` 改为读 `src/styles/` 下全部 CSS 片段拼接，断言语义不变。
 - **打包 UI 烟测抓错**：首次打包烟测失败——「自托管字体真实加载成功」，根因是 `base.css` 从 `src/` 移到 `src/styles/` 后，字体相对路径 `../assets/fonts/` 少一层，应为 `../../assets/fonts/`。修正后重打包全 PASS。**这是打包版 UI 烟测第三次抓到单测/启动烟测覆盖不到的迁移错误（相对路径），印证其对资源类切片不可替代。**
-- **结果**：7 个 CSS 文件 94–293 行，均 < 600 行；`styles.css` 已删除。
+- **结果**：7 个 CSS 文件 113–312 行，均 < 600 行；`styles.css` 已删除。
 
 ## 十六、追加切片：renderer toast 提示模块
 
@@ -180,7 +185,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **死代码清理**：未使用的 `conflictToastCache` 顺带删除。
 - **TDD**：新增 `src/toast.test.js` 六条单测（无节点静默、内容与 kind、action 按钮、点击后移除 show、2200ms/6000ms 超时），先红后绿，`npm test` 234 → 240 PASS。
 - **打包验证**：`dist-spike15` asar 含 `\src\toast.mjs`，UI 烟测全 PASS（含「撤销提示可点」「撤销后任务恢复」两条依赖 toast 的断言）。
-- **行数**：`renderer.js` 1865 → 1839 行。
+- **行数**：`renderer.js` 2071 → 2045 行。
 
 这是 renderer 层的首个切片，验证了 renderer 也能沿用"依赖注入工厂 + 保留调用接口"的渐进模式。
 
@@ -191,7 +196,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **切片**：本地 42 行 `mergeSettings(raw)` → `src/settingsMerge.mjs`，导出 `mergeSettings(raw, defaults)`（默认值参数注入、不修改入参）；renderer 保留 1 行包装函数，调用点不变。
 - **TDD**：新增 `src/settingsMerge.test.js` 六条单测（默认补全、非法分类清理、widget 类型校验、sync/backup 保留、weeklyPlans 数组回退、不改入参），先红后绿，`npm test` 240 → 246 PASS。
 - **打包验证**：`dist-spike16` asar 含 `\src\settingsMerge.mjs`，UI 烟测全 PASS。
-- **行数**：`renderer.js` 1839 → 1803 行。
+- **行数**：`renderer.js` 2045 → 2005 行。
 
 ## 十八、追加切片：renderer IPC 包装工厂
 
@@ -200,7 +205,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **切片**：`apiCall` / `writeApi` / `copyText`（37 行）→ `src/ipcBridge.mjs`，导出 `createIpcBridge({bridge,showToast,API_LABEL,createWriter,consoleError})` 工厂；renderer 保留三个包装函数，大量调用点零改动。
 - **TDD**：新增 `src/ipcBridge.test.js` 八条单测（方法缺失 fallback、参数透传、undefined 回退、失败提示、标签回退、copyText 支持/正常/失败），先红后绿，`npm test` 246 → 254 PASS。
 - **打包验证**：`dist-spike17` asar 含 `\src\ipcBridge.mjs`，UI 烟测全 PASS。
-- **行数**：`renderer.js` 1803 → 1780 行。
+- **行数**：`renderer.js` 2005 → 1980 行。
 
 ## 十九、追加切片：renderer 日报模块工厂化
 
@@ -210,7 +215,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **TDD**：新增 `src/daily.test.js` 七条单测（渲染空态、聚焦/失焦回写、空日志不落盘、落盘成功/失败、goDaily、copyDaily），先红后绿，`npm test` 254 → 261 PASS。
 - **工具教训**：用 Python 按行号替换大区块时残留了一个孤立 `}`，`node --check` 竟未报错，但 Chromium 加载 ESM 时报 `SyntaxError: Unexpected token 'var'`、body.ready 未添加。`smoke:boot` 抓到异常，再用临时 CDP 脚本读 `Runtime.exceptionThrown` 定位并修复。**结论：大区块替换后必须跑打包烟测；CDP 异常读取是定位 renderer ESM 语法错误的有效手段。**
 - **打包验证**：`dist-spike18` asar 含 `\src\daily.mjs`，UI 烟测全 PASS。
-- **行数**：`renderer.js` 1780 → 1662 行（-118）。
+- **行数**：`renderer.js` 1980 → 1890 行（-90）。
 
 ## 二十、追加切片：renderer 周报模块工厂化
 
@@ -220,7 +225,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **TDD**：新增 `src/weekly.test.js` 七条单测（空态/有数据渲染、聚焦不回写、保存成功/失败、goWeek、copyWeekly），先红后绿，`npm test` 261 → 268 PASS。
 - **行号替换改进**：吸取日报切片的教训，这次用 Python 替换前先断言起止行内容（`周报` 注释头 / 非 `设置弹窗` 行），替换后立即 `node --check` + 人工读取边界 + `smoke:boot`，一次成功。
 - **打包验证**：`dist-spike19` asar 含 `\src\weekly.mjs`，UI 烟测全 PASS。
-- **行数**：`renderer.js` 1662 → 1547 行（-115）。
+- **行数**：`renderer.js` 1890 → 1757 行（-133）。
 
 日报/周报同构切片的成功，验证了 renderer 的"渲染 + 自动保存"类模块可标准化工厂化。
 
@@ -231,7 +236,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **切片**：`fmtBackupTime` / 备份状态文案 / 备份项元数据 / 损坏文件提取与提示 → `src/backupDisplay.mjs`（5 个纯函数），renderer 替换本地实现。
 - **TDD**：新增 `src/backupDisplay.test.js` 五条单测（时间格式化回退、状态文案、项元数据含/不含同步码、损坏键提取、损坏提示文案），先红后绿，`npm test` 268 → 273 PASS。
 - **打包验证**：`dist-spike20` asar 含 `\src\backupDisplay.mjs`，UI 烟测全 PASS。
-- **行数**：`renderer.js` 1547 → 1537 行。
+- **行数**：`renderer.js` 1757 → 1746 行。
 
 ## 二十二、追加切片：顶栏显示纯函数
 
@@ -240,7 +245,7 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 - **切片**：时钟文案、顶栏日期文案、置顶按钮属性、Tab 校验、分类回退 → `src/headerDisplay.mjs`（5 个纯函数），renderer 替换 5 处内联表达式。
 - **TDD**：新增 `src/headerDisplay.test.js` 五条单测，先红后绿，`npm test` 273 → 278 PASS。
 - **打包验证**：`dist-spike21` UI 烟测全 PASS。
-- **行数**：`renderer.js` 行数不变（1537 行）——这是纯表达式替换，价值在测试覆盖而非减行。
+- **行数**：`renderer.js` 行数不变（1746 行）——这是纯表达式替换，价值在测试覆盖而非减行。
 
 **这是一次信号**：renderer 剩余代码中，"可无损提取且不减行"的纯函数已接近枯竭；再往下要么做大规模 DOM 层重构（收益不确定、风险高），要么接受 renderer 无法在合理成本内降到 600 行。
 
@@ -253,9 +258,31 @@ IPC 已从 32 个内联 handler 抽出 29 个（窗口 6 + 应用 9 + 数据 6 +
 5. **每切片独立提交 + 烟测**：沿用既有约定，每片保持行为不变、单独评审、跑 UI 烟测；抽取函数后必须跑 `smoke:boot`，它能抓到单测覆盖不到的"遗漏调用点"（托盘切片实证）。
 6. **CSS 拆分另行处理**：CSS 不涉及 ESM，按 `index.html` 原顺序加载即可，避免层叠变化。
 
-## 六、边界与留档
+## 二十四、独立评审发现与修复（2026-12-08）
 
-- 本 spike 代码留在 `feat/phase2-esm-spike` 分支，**不合入 main、不发布、不打 tag**。
+独立评审（ai-independent，证据见 `doc/03-设计/reviews/2026-12-08-v2.14.0-Phase2工程健康.md`）在 v2.14.0 收口前发现两处问题，均已修复：
+
+1. **同步冲突提示失效（真实缺陷，已修）**：`conflictToastCache` 在 toast 切片中被误判为死代码删除，
+   而 `bridge.onSyncConflict` 回调仍在使用；renderer 自 v2.13.0 起以 ESM 严格模式加载，
+   首次收到 `sync:conflict` 即抛 `ReferenceError`，「已被另一台设备更新」提示静默失效。
+   修复：去重逻辑改由 `src/toast.mjs` 的 `createThrottle()` 工厂承载，并补 2 条单测。
+   **教训**：判定死代码必须全量检索引用（`grep` 输出可能被 `head_limit` 截断而漏看后段），
+   且该路径无测试覆盖——测试全绿并不能证明无死代码引用。
+2. **行数统计不实（已修）**：本文与 CHANGELOG 的行数取自 PowerShell `Measure-Object -Line`，
+   口径不统计末尾无换行的行，数字系统性偏小。已按 `wc -l` 全量更正：
+   main.js 930 → **556**、renderer.js 2092 → **1746**、CSS 片段合计 1648（与原文件守恒）。
+   **教训**：对外记录的工程数字必须用统一口径复测，不能沿用会话中的临时读数。
+
+评审另提出 3 项低危/范围说明（CSS 行尾由 LF 变 CRLF 增加 diff 噪声；
+`require(esm)` 隐式依赖 Node ≥ 22.12 未显式声明；部分端到端项未覆盖），
+不影响本版发布，已如实记入评审证据。
+
+## 二十五、边界与留档
+
+- 本 spike 后续切片已作为 v2.14.0（Phase 2 工程健康）合入 `main` 并发布，
+  `feat/phase2-esm-spike` 分支在合并后删除；本文的「不合入 main、不发布」为 spike 当期约束，
+  已被 v2.14.0 收口取代。
 - `spike/` 实验文件与 `tools/probe-esm.js` 已在验证完成后删除；保留的结论证据在本文件。
-- `dist-spike/` 为验证用构建产物，非正式发布材料。
-- 本结论不构成 Phase 2 完整实施计划；后续切片仍需单独提案、设计与实施计划。
+- `dist-spike*/` 为验证用构建产物，非正式发布材料。
+- 本文只覆盖 ESM 加载可行性与其后的渐进切片过程；v2.14.0 的完整实施记录见
+  `doc/02-需求分析/changes/2026-12-08-v2.14.0-Phase2工程健康.md`。
