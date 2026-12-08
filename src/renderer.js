@@ -2,7 +2,7 @@
    纯原生 JS，无框架。所有 IPC 调用都包在 try/catch 里：
    任何一步失败只弹一条短提示，界面本身不崩。 */
 import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
-import { createToast } from './toast.mjs';
+import { createToast, createThrottle } from './toast.mjs';
 import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
 import { createIpcBridge } from './ipcBridge.mjs';
 import { createDaily } from './daily.mjs';
@@ -133,6 +133,8 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
 
   var toast = createToast({ getNode: () => D.toast, document: document });
   function showToast(message, kind, action) { toast.showToast(message, kind, action); }
+  // 同步冲突轮询去重：同一冲突 60s 内只提示一次
+  var conflictThrottle = createThrottle({ windowMs: 60000 });
 
   /* ============ IPC 包装（逻辑在 src/ipcBridge.mjs） ============ */
 
@@ -1637,10 +1639,8 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
       bridge.onSyncConflict(function (info) {
         if (!info) return;
         var key = (info.type || '') + ':' + (info.key || '');
-        var now = Date.now();
         // 同一冲突 60s 内只提示一次，避免 30s 轮询重复打扰
-        if (conflictToastCache[key] && now - conflictToastCache[key] < 60000) return;
-        conflictToastCache[key] = now;
+        if (!conflictThrottle.shouldNotify(key)) return;
         showToast('「' + (info.title || '条目') + '」已被另一台设备更新', 'warn');
       });
     }

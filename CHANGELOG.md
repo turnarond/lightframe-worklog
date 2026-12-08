@@ -9,7 +9,7 @@
 ## [2.14.0] - 2026-12-08 · Phase 2 工程健康
 
 ### Added
-- 主进程与渲染层引入 ESM 模块承载拆分逻辑，新增 19 个模块与 19 个测试文件（+109 条单测）：
+- 主进程与渲染层引入 ESM 模块承载拆分逻辑，新增 17 个模块与 16 个测试文件（169 → 280 条单测）：
   `main/{timeUtils,reminders,tray,window,ipc-window,ipc-app,ipc-data,ipc-backup,ipc-sync}.mjs`、
   `src/{dateUtils,toast,settingsMerge,ipcBridge,daily,weekly,backupDisplay,headerDisplay}.mjs`。
 - `main.js` 全部 32 个 IPC handler 迁入 5 个工厂模块（窗口 / 应用 / 数据 / 备份 / 同步），
@@ -18,20 +18,24 @@
   打包白名单门禁、烟测抓错实证与后续切片建议。
 - 窗口安全配置（`contextIsolation` / `nodeIntegration` / `sandbox`）与挂件尺寸、
   高度钳制、工作区居中计算等约束落为单测锁定。
+- 提示去重能力抽为 `src/toast.mjs` 的 `createThrottle()` 工厂，可注入时钟并单测。
 
 ### Changed
-- `main.js` 由 930 行降至 495 行，`src/styles.css`（1648 行）按原顺序机械拆为 7 个片段
-  （均 < 320 行，拼接后与原文件逐字一致）；`src/renderer.js` 由 1882 行降至 1575 行，
+- `main.js` 由 930 行降至 556 行，`src/styles.css`（1648 行）按原顺序机械拆为 7 个片段
+  （最大 312 行，拼接后与原文件逐字一致）；`src/renderer.js` 由 2092 行降至 1746 行，
   已抽出 9 个渲染/工具模块。
 - 提示条、设置合并、IPC 包装、日报、周报、备份与顶栏显示等渲染层逻辑改为
   「依赖注入工厂 + 保留调用接口」，既有调用点零改动。
-- 清理死代码：`completedCountOn`、`conflictToastCache`、重复的 `WIDGET_SIZE` / `QUICK_ADD_SIZE` 声明。
+- 清理死代码：`completedCountOn`、重复的 `WIDGET_SIZE` / `QUICK_ADD_SIZE` 声明。
 
 ### Fixed
 - 修复打包白名单遗漏 `main/` 目录导致新模块未进 asar 的问题。
+- 修复同步冲突提示失效：`conflictToastCache` 在拆分中被误判为死代码删除，而
+  `bridge.onSyncConflict` 回调仍在使用，ESM 严格模式下会抛 `ReferenceError`，
+  导致「已被另一台设备更新」提示不再弹出；改由 `createThrottle()` 承载去重逻辑。
 
 ### 说明
-- 本版为纯内部重构，无用户可见功能变化、无数据格式变更、无同步协议变更。
+- 本版为内部重构，无数据格式变更、无同步协议变更。
 
 ## [2.13.0] - 2026-12-06 · 混合 UI 正式收口
 

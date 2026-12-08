@@ -34,3 +34,17 @@ export function createToast({ getNode, document: doc, setTimeout: schedule, clea
 
   return { showToast };
 }
+
+// 提示去重：同一 key 在时间窗内只放行一次（如同步冲突轮询去重）。
+export function createThrottle({ windowMs, now }) {
+  const clock = now || (() => Date.now());
+  const cache = {};
+  return {
+    shouldNotify(key) {
+      const t = clock();
+      if (cache[key] && t - cache[key] < windowMs) return false;
+      cache[key] = t;
+      return true;
+    }
+  };
+}

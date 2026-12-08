@@ -77,3 +77,22 @@ test('showToast: 带 action 超时更久', () => {
   t.showToast('x', 'ok', { label: '撤销', run() {} });
   assert.equal(captured.ms, 6000);
 });
+
+test('createThrottle: 同一 key 在时间窗内只放行一次', () => {
+  let t = 1000;
+  const th = T.createThrottle({ windowMs: 60000, now: () => t });
+  assert.equal(th.shouldNotify('tasks:t1'), true);
+  assert.equal(th.shouldNotify('tasks:t1'), false, '60s 内重复应被拦截');
+  t += 59999;
+  assert.equal(th.shouldNotify('tasks:t1'), false, '窗口内仍拦截');
+  t += 1;
+  assert.equal(th.shouldNotify('tasks:t1'), true, '超过窗口后放行');
+});
+
+test('createThrottle: 不同 key 互不影响', () => {
+  let t = 1000;
+  const th = T.createThrottle({ windowMs: 60000, now: () => t });
+  assert.equal(th.shouldNotify('tasks:t1'), true);
+  assert.equal(th.shouldNotify('logs:l1'), true, '不同 key 应各自放行');
+  assert.equal(th.shouldNotify('tasks:t1'), false);
+});
