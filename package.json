@@ -45,6 +45,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "main/**/*",
       "index.html",
       "quick-add.html",
       "src/**/*",

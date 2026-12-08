@@ -28,6 +28,15 @@ const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
 const { createSyncBridge } = require('./src/syncBridge.js');
 const { normalizeStartupSettings } = require('./src/startupSettings.js');
 const SyncCode = require('./src/syncCode.js');
+const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
+const { createReminders } = require('./main/reminders.mjs');
+const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
+const { registerWindowIpc } = require('./main/ipc-window.mjs');
+const { registerAppIpc } = require('./main/ipc-app.mjs');
+const { registerDataIpc } = require('./main/ipc-data.mjs');
+const { registerBackupIpc } = require('./main/ipc-backup.mjs');
+const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -56,7 +65,6 @@ if (autoUpdater) {
 
 const APP_ID = 'com.lightframe.worklog';
 const ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
-const QUICK_ADD_SIZE = { width: 420, height: 160 };
 const REMINDER_INTERVAL = 60 * 1000;
 
 // ---------- 单实例 ----------
@@ -91,20 +99,6 @@ let logsCache = {};
 let ready = false;
 
 // ---------- 工具函数 ----------
-function pad2(n) {
-  return n < 10 ? '0' + n : String(n);
-}
-
-function todayString() {
-  const d = new Date();
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-}
-
-function hhmmString() {
-  const d = new Date();
-  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-}
-
 function loadIcon() {
   try {
     if (fs.existsSync(ICON_PATH)) {
@@ -118,7 +112,6 @@ function loadIcon() {
 }
 
 // ---------- 主窗口（桌面挂件形态） ----------
-const WIDGET_SIZE = { collapsed: { width: 420, height: 560 }, expanded: { width: 420, height: 820 } };
 let rectSaveTimer = null;
 
 function createMainWindow() {
@@ -126,31 +119,15 @@ function createMainWindow() {
   const size = (settings && settings.widget && settings.widget.expanded)
     ? WIDGET_SIZE.expanded
     : WIDGET_SIZE.collapsed;
-
-  mainWindow = new BrowserWindow({
-    width: size.width,
-    height: size.height,
-    minWidth: 360,
-    minHeight: 420,
-    title: '光影工作志',
-    transparent: true,          // 玻璃拟态：窗口本身透明，由页面 CSS 提供底色
-    frame: false,               // 无原生标题栏
-    alwaysOnTop: true,          // 桌面挂件：常驻最前
-    skipTaskbar: true,          // 不在任务栏占坑，靠托盘/快捷键唤起
-    resizable: false,
-    backgroundColor: '#00000000',
-    icon: ICON_PATH,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      // Electron 20+ 默认沙箱化 preload，受限 require 无法加载 markdown-it / dompurify /
-      // ./src/markdown.js，会让 v2.7 的 Markdown 渲染在打包版静默降级为空白。
-      // 页面仍受 contextIsolation + nodeIntegration:false 约束，无法访问 Node。
-      sandbox: false
-    }
+  // 窗口配置由 main/window.mjs 生成并单测锁定：
+  // contextIsolation=true / nodeIntegration=false / sandbox=false（preload 需加载 Markdown 依赖）
+  const options = buildMainWindowOptions({
+    iconPath: ICON_PATH,
+    preloadPath: path.join(__dirname, 'preload.js'),
+    settings: settings
   });
+
+  mainWindow = new BrowserWindow(options);
 
   if (rect && typeof rect.x === 'number' && typeof rect.y === 'number') {
     try { mainWindow.setBounds({ x: rect.x, y: rect.y, width: size.width, height: size.height }); } catch (err) { /* 忽略 */ }
@@ -203,24 +180,10 @@ function sendToMain(channel, payload) {
 // ---------- 速记框 ----------
 function showQuickAdd() {
   if (!quickAddWindow || quickAddWindow.isDestroyed()) {
-    quickAddWindow = new BrowserWindow({
-      width: QUICK_ADD_SIZE.width,
-      height: QUICK_ADD_SIZE.height,
-      frame: false,
-      resizable: false,
-      movable: true,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      show: false,
-      backgroundColor: '#f3ece0',
-      icon: ICON_PATH,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false // 同主窗口：preload 需加载 Markdown 渲染依赖
-      }
-    });
+    quickAddWindow = new BrowserWindow(buildQuickAddOptions({
+      iconPath: ICON_PATH,
+      preloadPath: path.join(__dirname, 'preload.js')
+    }));
 
     quickAddWindow.loadFile('quick-add.html');
     quickAddWindow.setMenu(null);
@@ -244,60 +207,25 @@ function showQuickAdd() {
   }
 }
 
-// ---------- 托盘 ----------
-function buildTrayMenu() {
-  return Menu.buildFromTemplate([
-    {
-      label: '显示主窗口',
-      click: function () { showMainWindow(); }
-    },
-    {
-      label: '今天日报',
-      click: function () {
-        showMainWindow();
-        sendToMain('open-tab', 'daily');
-      }
-    },
-    {
-      label: '本周周报',
-      click: function () {
-        showMainWindow();
-        sendToMain('open-tab', 'weekly');
-      }
-    },
-    { type: 'separator' },
-    {
-      label: '退出',
-      click: function () {
-        app.isQuitting = true;
-        app.quit();
-      }
-    }
-  ]);
+// ---------- 托盘（逻辑在 main/tray.mjs） ----------
+function makeTrayMenu() {
+  return Menu.buildFromTemplate(buildTrayTemplate({
+    onShow: showMainWindow,
+    onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
+    onQuit: () => { app.isQuitting = true; app.quit(); }
+  }));
 }
 
-function createTray() {
-  try {
-    tray = new Tray(loadIcon());
-  } catch (err) {
-    console.warn('[tray] 创建托盘失败：', err && err.message);
-    return;
-  }
-  tray.setToolTip('光影工作志');
-  tray.setContextMenu(buildTrayMenu());
-  tray.on('click', function () {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-      mainWindow.focus();
-    } else {
-      showMainWindow();
-    }
-  });
-  tray.on('double-click', function () {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-      mainWindow.hide();
-    } else {
-      showMainWindow();
-    }
+function initTray() {
+  tray = createTray({
+    Tray: Tray,
+    Menu: Menu,
+    loadIcon: loadIcon,
+    getMainWindow: () => mainWindow,
+    onShow: showMainWindow,
+    onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
+    onQuit: () => { app.isQuitting = true; app.quit(); },
+    buildMenu: makeTrayMenu
   });
 }
 
@@ -353,7 +281,7 @@ function applyAllSettings() {
   applyLoginItem(settings.launchAtLogin);
   const applied = applyHotkey(settings.hotkey);
   settings.hotkey = applied.key;
-  if (tray && !tray.isDestroyed()) tray.setContextMenu(buildTrayMenu());
+  if (tray && !tray.isDestroyed()) tray.setContextMenu(makeTrayMenu());
   return applied;
 }
 
@@ -377,57 +305,6 @@ function notify(title, body) {
     new Notification({ title: title, body: body, icon: loadIcon() }).show();
   } catch (err) {
     console.warn('[notify] 通知失败：', err && err.message);
-  }
-}
-
-function completedCountOn(dateStr) {
-  return tasksCache.filter(function (task) {
-    return task && task.done && task.completedOn === dateStr;
-  }).length;
-}
-
-function checkReminders() {
-  if (!ready) return;
-
-  // 2.5.1：合并为单条「每日待办」，仅 17:00–21:59 每小时提醒一次，22:00 后停
-  const now = new Date();
-  const hour = now.getHours();
-  if (hour < 17 || hour >= 22) return;
-
-  const today = todayString();
-  const hourKey = today + '-' + String(hour);
-  const last = settings.lastReminded || (settings.lastReminded = {});
-  if (last.todoHour === hourKey) return; // 同一小时只提醒一次
-
-  const log = logsCache[today];
-  const logBlank = !log ||
-    (!String(log.progress || '').trim() &&
-      !String(log.issues || '').trim() &&
-      !String(log.plan || '').trim());
-
-  let dueToday = 0;
-  let highDue = 0;
-  let overdue = 0;
-  tasksCache.forEach(function (task) {
-    if (!task || task.done || task.deletedAt) return;
-    if (typeof task.dueDate !== 'string') return;
-    if (task.dueDate === today) {
-      dueToday += 1;
-      if (task.priority === 'high') highDue += 1;
-    } else if (task.dueDate < today) {
-      overdue += 1;
-    }
-  });
-
-  if (logBlank || dueToday + overdue > 0) {
-    const parts = [];
-    if (dueToday + overdue > 0) {
-      parts.push('今日到期 ' + dueToday + ' 项（高优 ' + highDue + '），逾期 ' + overdue + ' 项');
-    }
-    if (logBlank) parts.push('日报还没写');
-    notify('每日待办提醒', parts.join('；'));
-    last.todoHour = hourKey;
-    persistSettings();
   }
 }
 
@@ -478,347 +355,87 @@ function assertWritable(kind) {
 
 // ---------- IPC ----------
 function registerIpc() {
-  ipcMain.handle('tasks:load', function () {
-    return tasksCache;
+  // 数据类 IPC（tasks/logs/settings:load|save）见 main/ipc-data.mjs
+  registerDataIpc({
+    ipcMain: ipcMain,
+    assertWritable: assertWritable,
+    getTasks: () => tasksCache,
+    setTasks: (v) => { tasksCache = v; },
+    getLogs: () => logsCache,
+    setLogs: (v) => { logsCache = v; },
+    getSettings: () => settings,
+    setSettings: (v) => { settings = v; },
+    saveTasks: (list) => stores.tasks.save(list),
+    saveLogs: (logs) => stores.logs.save(logs),
+    persistSettingsStrict: persistSettingsStrict,
+    applyAllSettings: applyAllSettings,
+    getSyncBridge: () => syncBridge
   });
 
-  ipcMain.handle('tasks:save', async function (_event, tasks) {
-    assertWritable('tasks');
-    const list = Array.isArray(tasks) ? tasks : [];
-    tasksCache = list;
-    await stores.tasks.save(list);
-    if (syncBridge) syncBridge.markDirty('tasks');
-    return true;
+  // 同步类 IPC（sync:*）见 main/ipc-sync.mjs
+  registerSyncIpc({
+    ipcMain: ipcMain,
+    assertWritable: assertWritable,
+    SyncCode: SyncCode,
+    getSettings: () => settings,
+    persistSettingsStrict: persistSettingsStrict,
+    getSyncBridge: () => syncBridge,
+    runSync: runSync,
+    sendToMain: sendToMain
   });
 
-  ipcMain.handle('logs:load', function () {
-    return logsCache;
+  // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
+  registerBackupIpc({
+    ipcMain: ipcMain,
+    backupManager: backupManager,
+    stores: stores,
+    syncMetaStore: syncMetaStore,
+    defaultSyncMeta: defaultSyncMeta,
+    normalizeSettings: normalizeStartupSettings,
+    defaultSettings: () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
+    getDataStatus: () => dataStatus,
+    getSettings: () => settings,
+    setSettings: (v) => { settings = v; },
+    getTasks: () => tasksCache,
+    setTasks: (v) => { tasksCache = v; },
+    getLogs: () => logsCache,
+    setLogs: (v) => { logsCache = v; },
+    getDataBusy: () => dataBusy,
+    setDataBusy: (v) => { dataBusy = v; },
+    applyAllSettings: applyAllSettings,
+    sendToMain: sendToMain,
+    dialog: dialog,
+    shell: shell,
+    fsp: fsp,
+    path: path,
+    getUserData: () => app.getPath('userData')
   });
 
-  ipcMain.handle('logs:save', async function (_event, logs) {
-    assertWritable('logs');
-    logsCache = logs && typeof logs === 'object' ? logs : {};
-    await stores.logs.save(logsCache);
-    if (syncBridge) syncBridge.markDirty('daily_logs');
-    return true;
+  // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs
+  registerWindowIpc({
+    ipcMain: ipcMain,
+    BrowserWindow: BrowserWindow,
+    getMainWindow: () => mainWindow,
+    showMainWindow: showMainWindow,
+    sendToMain: sendToMain,
+    getSettings: () => settings,
+    getWorkArea: () => screen.getPrimaryDisplay().workAreaSize,
+    persistSettings: persistSettings
   });
 
-  ipcMain.handle('settings:load', function () {
-    return settings;
-  });
-
-  ipcMain.handle('settings:save', async function (_event, next) {
-    assertWritable('settings');
-    const previous = settings;
-    const merged = Object.assign({}, settings, next || {});
-    // 壁纸穿透态已移除：清理历史 settings.json 里可能残留的废弃字段
-    merged.widget = Object.assign({}, merged.widget || {});
-    delete merged.widget.clickThrough;
-    settings = merged;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      settings = previous;
-      throw err;
-    }
-    applyAllSettings();
-    if (syncBridge) syncBridge.markDirty('prefs');
-    return settings;
-  });
-
-  ipcMain.handle('sync:apply', async function (_event, payload) {
-    assertWritable('settings');
-    const code = SyncCode.normalizeSyncCode(payload && payload.code);
-    const serverUrl = String((payload && payload.serverUrl) || '').trim().replace(/\/$/, '');
-    if (!SyncCode.isValidSyncCode(code)) return { ok: false, error: '同步码格式不正确' };
-    if (!serverUrl) return { ok: false, error: '请填写服务器地址' };
-    const previous = { syncCode: settings.syncCode, serverUrl: settings.serverUrl, syncPaused: settings.syncPaused };
-    settings.syncCode = code;
-    settings.serverUrl = serverUrl;
-    settings.syncPaused = false;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      Object.assign(settings, previous);
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    if (syncBridge) {
-      syncBridge.setAuth(serverUrl, code);
-      try { await syncBridge.seedIfFirstSync(); } catch (e) { console.warn('[sync] 首次同步：', e && e.message); }
-      await runSync();
-    }
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:clear', async function () {
-    assertWritable('settings');
-    const previous = { syncCode: settings.syncCode, serverUrl: settings.serverUrl };
-    settings.syncCode = '';
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      Object.assign(settings, previous);
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    if (syncBridge) syncBridge.setAuth('', null);
-    sendToMain('sync:status', { state: 'idle' });
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:now', async function () {
-    await runSync();
-    return { ok: true };
-  });
-
-  ipcMain.handle('sync:resume', async function () {
-    assertWritable('settings');
-    const previous = settings.syncPaused;
-    settings.syncPaused = false;
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
-      settings.syncPaused = previous;
-      return { ok: false, error: '保存同步设置失败：' + (err && err.message || err) };
-    }
-    runSync();
-    return { ok: true };
-  });
-
-  // ---------- 数据备份 / 恢复 ----------
-  ipcMain.handle('backup:list', async function () {
-    return {
-      ok: true,
-      items: await backupManager.list(),
-      usage: await backupManager.spaceUsage()
-    };
-  });
-
-  ipcMain.handle('backup:create', async function () {
-    if (dataBusy) return { ok: false, error: '正在恢复数据，请稍候再试' };
-    const r = await backupManager.beforeWrite('manual');
-    return { ok: true, created: r.created, id: r.id || null };
-  });
-
-  ipcMain.handle('backup:restore', async function (_event, id) {
-    if (dataBusy) return { ok: false, error: '正在处理另一个恢复任务' };
-    const previousPaused = settings.syncPaused;
-    dataBusy = true;
-    settings.syncPaused = true;
-    try {
-      const result = await backupManager.restore(id);
-      const s = await stores.settings.loadWithStatus();
-      dataStatus.settings = s;
-      settings = normalizeStartupSettings(s.data || JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-      settings.syncPaused = true;
-      await stores.settings.save(settings);
-      await syncMetaStore.save(defaultSyncMeta());
-      dataStatus.tasks = await stores.tasks.loadWithStatus();
-      dataStatus.logs = await stores.logs.loadWithStatus();
-      dataStatus.settings = await stores.settings.loadWithStatus();
-      tasksCache = dataStatus.tasks.data;
-      logsCache = dataStatus.logs.data;
-      sendToMain('refresh');
-      sendToMain('data:status', dataStatus);
-      sendToMain('sync:status', { state: 'paused' });
-      return { ok: true, preRestoreId: result.preRestoreId, restoredFiles: result.restoredFiles, syncPaused: true };
-    } catch (err) {
-      settings.syncPaused = previousPaused;
-      sendToMain('sync:status', { state: previousPaused ? 'paused' : 'idle' });
-      throw err;
-    } finally {
-      dataBusy = false;
-    }
-  });
-
-  ipcMain.handle('backup:export', async function (_event, id, includeSecrets) {
-    const out = await backupManager.exportBundle(id, { includeSecrets: !!includeSecrets });
-    const picked = await dialog.showSaveDialog({
-      defaultPath: out.filename,
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    });
-    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-    await fsp.writeFile(picked.filePath, out.text, 'utf8');
-    return { ok: true, path: picked.filePath };
-  });
-
-  ipcMain.handle('backup:previewImport', async function (_event, text) {
-    const parsed = await backupManager.importBundle(text);
-    return { ok: true, summary: parsed.summary };
-  });
-
-  ipcMain.handle('backup:import', async function (_event, text) {
-    if (dataBusy) return { ok: false, error: '正在处理另一个恢复任务' };
-    const parsed = await backupManager.importBundle(text);
-    const previousPaused = settings.syncPaused;
-    dataBusy = true;
-    settings.syncPaused = true;
-    try {
-      const result = await backupManager.restoreBundle(parsed.bundle);
-      const s = await stores.settings.loadWithStatus();
-      dataStatus.settings = s;
-      settings = normalizeStartupSettings(s.data || JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-      settings.syncPaused = true;
-      await stores.settings.save(settings);
-      await syncMetaStore.save(defaultSyncMeta());
-      dataStatus.tasks = await stores.tasks.loadWithStatus();
-      dataStatus.logs = await stores.logs.loadWithStatus();
-      dataStatus.settings = await stores.settings.loadWithStatus();
-      tasksCache = dataStatus.tasks.data;
-      logsCache = dataStatus.logs.data;
-      sendToMain('refresh');
-      sendToMain('data:status', dataStatus);
-      sendToMain('sync:status', { state: 'paused' });
-      return {
-        ok: true,
-        taskCount: parsed.summary.taskCount,
-        logDays: parsed.summary.logDays,
-        preRestoreId: result.preRestoreId,
-        syncPaused: true
-      };
-    } catch (err) {
-      settings.syncPaused = previousPaused;
-      sendToMain('sync:status', { state: previousPaused ? 'paused' : 'idle' });
-      throw err;
-    } finally {
-      dataBusy = false;
-    }
-  });
-
-  ipcMain.handle('backup:openDir', async function () {
-    await shell.openPath(path.join(app.getPath('userData'), 'backups'));
-    return true;
-  });
-
-  ipcMain.handle('backup:exportCorrupt', async function () {
-    const userData = app.getPath('userData');
-    const names = { tasks: 'tasks.json', logs: 'dailyLogs.json', settings: 'settings.json' };
-    const files = {};
-    for (const kind of Object.keys(names)) {
-      if (!dataStatus[kind] || !dataStatus[kind].corrupt) continue;
-      try {
-        files[names[kind]] = await fsp.readFile(path.join(userData, names[kind]), 'utf8');
-      } catch (e) {
-        files[names[kind]] = '';
-      }
-    }
-    if (!Object.keys(files).length) return { ok: false, error: '没有损坏文件' };
-    const picked = await dialog.showSaveDialog({
-      defaultPath: 'lightframe-corrupt-' + Date.now() + '.json',
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    });
-    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
-    await fsp.writeFile(picked.filePath, JSON.stringify({
-      format: 'lightframe-corrupt', exportedAt: new Date().toISOString(), files
-    }, null, 2), 'utf8');
-    return { ok: true, path: picked.filePath };
-  });
-
-  ipcMain.handle('data:status', function () {
-    return dataStatus;
-  });
-
-  ipcMain.handle('app:copy', function (_event, text) {
-    clipboard.writeText(typeof text === 'string' ? text : String(text == null ? '' : text));
-    return true;
-  });
-
-  ipcMain.handle('app:quit', function () {
-    app.isQuitting = true;
-    app.quit();
-    return true;
-  });
-
-  ipcMain.handle('window:hide', function (event) {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed()) win.hide();
-    return true;
-  });
-
-  ipcMain.handle('window:show', function () {
-    showMainWindow();
-    return true;
-  });
-
-  // 挂件折叠 / 展开：高度改由渲染端按内容自适应（widget:setHeight），此处仅作兼容空操作
-  ipcMain.handle('widget:setExpanded', function () {
-    return true;
-  });
-
-  // 2.5.1：按内容高度自适应窗口（绕过 resizable:false 限制）
-  ipcMain.handle('widget:setHeight', function (_event, h) {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    const height = Math.max(360, Math.min(820, Math.round(Number(h) || 360)));
-    const [w] = mainWindow.getSize();
-    try {
-      mainWindow.setResizable(true);
-      mainWindow.setSize(w, height, false);
-      mainWindow.setResizable(false);
-    } catch (err) { /* 忽略 */ }
-    return true;
-  });
-
-  // 复位挂件位置：居中并清空保存的坐标（高度由渲染端自适应，这里保留当前高度）
-  ipcMain.handle('widget:resetPosition', function () {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    const [w, h] = mainWindow.getSize();
-    const area = screen.getPrimaryDisplay().workAreaSize;
-    const x = Math.max(0, Math.round((area.width - w) / 2));
-    const y = Math.max(0, Math.round((area.height - h) / 2));
-    try { mainWindow.setBounds({ x: x, y: y, width: w, height: h }); } catch (err) { /* 忽略 */ }
-    if (settings && settings.widget) {
-      settings.widget.rect = null;
-      persistSettings();
-    }
-    return true;
-  });
-
-  ipcMain.handle('app:open-tab', function (_event, tab) {
-    showMainWindow();
-    sendToMain('open-tab', tab);
-    return true;
-  });
-
-  ipcMain.handle('app:set-always-on-top', async function (_event, value) {
-    settings.alwaysOnTop = !!value;
-    applyAlwaysOnTop(settings.alwaysOnTop);
-    await persistSettings();
-    return settings.alwaysOnTop;
-  });
-
-  ipcMain.handle('app:set-launch-at-login', async function (_event, value) {
-    settings.launchAtLogin = !!value;
-    applyLoginItem(settings.launchAtLogin);
-    await persistSettings();
-    return settings.launchAtLogin;
-  });
-
-  // 修改全局速记快捷键：注册失败时回退默认键，并把实际生效值回传界面
-  ipcMain.handle('app:set-hotkey', async function (_event, value) {
-    const applied = applyHotkey(value);
-    settings.hotkey = applied.key;
-    await persistSettings();
-    return applied;
-  });
-
-  // 速记框保存后通知主窗口刷新
-  ipcMain.handle('app:refresh', function () {
-    sendToMain('refresh');
-    return true;
-  });
-
-  // 读取当前版本号（来自 package.json 的 version 字段）
-  ipcMain.handle('app:getVersion', function () {
-    return app.getVersion();
-  });
-
-  // 检查更新：已接入 electron-updater（v2.6）；未安装依赖时优雅退回占位提示
-  ipcMain.handle('app:checkUpdate', function () {
-    var v = app.getVersion();
-    if (!autoUpdater) {
-      return { version: v, available: false, message: '当前版本 v' + v + '；自动更新组件未安装，暂无法检查更新。' };
-    }
-    try { autoUpdater.checkForUpdates().catch(function () {}); } catch (e) {}
-    return { version: v, available: null, message: '正在检查更新…' };
+  // 应用类 IPC（data:status / app:*）见 main/ipc-app.mjs
+  registerAppIpc({
+    ipcMain: ipcMain,
+    app: app,
+    clipboard: clipboard,
+    autoUpdater: autoUpdater,
+    getDataStatus: () => dataStatus,
+    getSettings: () => settings,
+    applyAlwaysOnTop: applyAlwaysOnTop,
+    applyLoginItem: applyLoginItem,
+    applyHotkey: applyHotkey,
+    persistSettings: persistSettings,
+    sendToMain: sendToMain
   });
 }
 
@@ -870,6 +487,15 @@ async function bootstrap() {
 
   ready = true;
 
+  const reminders = createReminders({
+    isReady: () => ready,
+    getSettings: () => settings,
+    getTasks: () => tasksCache,
+    getLogs: () => logsCache,
+    notify: notify,
+    persistSettings: persistSettings
+  });
+
   registerIpc();
   createMainWindow();
   // 渲染层订阅 sync:status 后再推送「上次同步时间」，避免事件在订阅前发出被丢弃
@@ -885,11 +511,11 @@ async function bootstrap() {
       }).catch(function () {});
     });
   }
-  createTray();
+  initTray();
   applyAllSettings();
 
-  setTimeout(checkReminders, 5000);
-  reminderTimer = setInterval(checkReminders, REMINDER_INTERVAL);
+  setTimeout(reminders.check, 5000);
+  reminderTimer = setInterval(reminders.check, REMINDER_INTERVAL);
 
   // 同步码：启动后补一次，随后每 30s 周期同步（本地改动另有 5s 防抖触发）
   setTimeout(runSync, 2000);

@@ -1,0 +1,90 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ID = require('../main/ipc-data.mjs');
+
+function harness(overrides) {
+  const handlers = {};
+  const calls = [];
+  const state = {
+    tasksCache: [{ id: 't1' }],
+    logsCache: { '2026-12-07': { progress: 'ok' } },
+    settings: { widget: { clickThrough: true, opacity: 0.9 }, syncCode: 'old' }
+  };
+  const opts = Object.assign({
+    ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
+    assertWritable: (k) => calls.push('writable:' + k),
+    getTasks: () => state.tasksCache,
+    setTasks: (v) => { state.tasksCache = v; calls.push('setTasks'); },
+    getLogs: () => state.logsCache,
+    setLogs: (v) => { state.logsCache = v; calls.push('setLogs'); },
+    getSettings: () => state.settings,
+    setSettings: (v) => { state.settings = v; calls.push('setSettings'); },
+    saveTasks: async (v) => calls.push('saveTasks:' + v.length),
+    saveLogs: async (v) => calls.push('saveLogs:' + Object.keys(v).length),
+    persistSettingsStrict: async () => calls.push('persistStrict'),
+    applyAllSettings: () => calls.push('applySettings'),
+    getSyncBridge: () => ({ markDirty: (k) => calls.push('dirty:' + k) })
+  }, overrides || {});
+  ID.registerDataIpc(opts);
+  return { handlers, calls, state };
+}
+
+test('registerDataIpc: 注册 6 个 handler', () => {
+  const h = harness().handlers;
+  assert.deepEqual(Object.keys(h).sort(), [
+    'tasks:load', 'tasks:save', 'logs:load', 'logs:save', 'settings:load', 'settings:save'
+  ].sort());
+});
+
+test('load handlers: 返回当前缓存', async () => {
+  const { handlers, state } = harness();
+  assert.deepEqual(handlers['tasks:load'](), state.tasksCache);
+  assert.deepEqual(handlers['logs:load'](), state.logsCache);
+  assert.deepEqual(handlers['settings:load'](), state.settings);
+});
+
+test('tasks:save: 校验写入、更新缓存、落盘、标记 dirty', async () => {
+  const { handlers, calls, state } = harness();
+  assert.equal(await handlers['tasks:save']({}, [{ id: 't2' }]), true);
+  assert.deepEqual(state.tasksCache, [{ id: 't2' }]);
+  assert.ok(calls.includes('writable:tasks'));
+  assert.ok(calls.includes('saveTasks:1'));
+  assert.ok(calls.includes('dirty:tasks'));
+});
+
+test('tasks:save: 非数组入参转空数组', async () => {
+  const { handlers, state } = harness();
+  await handlers['tasks:save']({}, null);
+  assert.deepEqual(state.tasksCache, []);
+});
+
+test('logs:save: 非对象入参转空对象', async () => {
+  const { handlers, state } = harness();
+  assert.equal(await handlers['logs:save']({}, 'bad'), true);
+  assert.deepEqual(state.logsCache, {});
+});
+
+test('settings:save: 合并设置并清理废弃 clickThrough', async () => {
+  const { handlers, state, calls } = harness();
+  const r = await handlers['settings:save']({}, { syncCode: 'new', widget: { blur: 20 } });
+  assert.equal(r.syncCode, 'new');
+  assert.equal(r.widget.blur, 20);
+  assert.equal('clickThrough' in r.widget, false);
+  assert.equal(state.settings, r);
+  assert.ok(calls.includes('applySettings'));
+  assert.ok(calls.includes('dirty:prefs'));
+});
+
+test('settings:save: 持久化失败时回滚设置', async () => {
+  let toggle = 0;
+  const { handlers, state } = harness({
+    persistSettingsStrict: async () => {
+      toggle++;
+      if (toggle === 1) throw new Error('disk full');
+    }
+  });
+  const before = state.settings;
+  await assert.rejects(() => handlers['settings:save']({}, { syncCode: 'new' }), /disk full/);
+  assert.equal(state.settings, before, '设置应回滚到原对象');
+});

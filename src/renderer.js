@@ -1,6 +1,15 @@
 /* 光影工作志 · 渲染层
    纯原生 JS，无框架。所有 IPC 调用都包在 try/catch 里：
    任何一步失败只弹一条短提示，界面本身不崩。 */
+import { WEEKDAYS, pad2, mmdd, weekdayOf, dateLongCN } from './dateUtils.mjs';
+import { createToast } from './toast.mjs';
+import { mergeSettings as mergeSettingsRaw } from './settingsMerge.mjs';
+import { createIpcBridge } from './ipcBridge.mjs';
+import { createDaily } from './daily.mjs';
+import { createWeekly } from './weekly.mjs';
+import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptText } from './backupDisplay.mjs';
+import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
+
 (function () {
   'use strict';
 
@@ -17,8 +26,6 @@
     });
     return;
   }
-
-  var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   // 分组顺序与圆点样式（与 SPEC §4 一致）
   var GROUP_DEFS = [
@@ -115,27 +122,6 @@
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function pad2(n) { return n < 10 ? '0' + n : String(n); }
-
-  // '2026-10-31' -> '10/31'
-  function mmdd(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    return parts.length === 3 ? parts[1] + '/' + parts[2] : '';
-  }
-
-  function weekdayOf(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    if (parts.length !== 3) return '';
-    return WEEKDAYS[new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay()];
-  }
-
-  // '2026-10-31' -> '2026年10月31日 周六'
-  function dateLongCN(dateStr) {
-    var parts = String(dateStr || '').split('-');
-    if (parts.length !== 3) return '';
-    return parts[0] + '年' + Number(parts[1]) + '月' + Number(parts[2]) + '日 ' + weekdayOf(dateStr);
-  }
-
   function findIndex(id) {
     for (var i = 0; i < state.tasks.length; i++) {
       if (state.tasks[i].id === id) return i;
@@ -143,123 +129,29 @@
     return -1;
   }
 
-  /* ============ 提示 ============ */
+  /* ============ 提示（逻辑在 src/toast.mjs） ============ */
 
-  var toastTimer = null;
-  var conflictToastCache = {};
-  function showToast(message, kind, action) {
-    var node = D.toast;
-    if (!node) return;
-    // 带可点动作的提示需要 actionable 类，否则被 .toast 的 pointer-events:none 吞掉
-    var cls = 'toast' + (kind ? ' ' + kind : '') + (action ? ' actionable' : '');
-    node.textContent = '';
-    node.appendChild(document.createTextNode(message));
-    if (action && action.label && typeof action.run === 'function') {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'toast-action';
-      btn.textContent = action.label;
-      btn.addEventListener('click', function () {
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = null;
-        node.className = cls;
-        action.run();
-      });
-      node.appendChild(btn);
-    }
-    node.className = cls + ' show';
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      node.className = cls;
-      toastTimer = null;
-    }, action ? 6000 : 2200);
+  var toast = createToast({ getNode: () => D.toast, document: document });
+  function showToast(message, kind, action) { toast.showToast(message, kind, action); }
+
+  /* ============ IPC 包装（逻辑在 src/ipcBridge.mjs） ============ */
+
+  var ipc = createIpcBridge({
+    bridge: bridge,
+    showToast: showToast,
+    API_LABEL: API_LABEL,
+    createWriter: window.ApiWrite && window.ApiWrite.createWriter
+  });
+  function apiCall(method, fallback) {
+    return ipc.apiCall.apply(ipc, arguments);
   }
-
-  /* ============ IPC 包装 ============ */
-
-  async function apiCall(method, fallback) {
-    var fn = bridge[method];
-    if (typeof fn !== 'function') return fallback;
-    var args = Array.prototype.slice.call(arguments, 2);
-    try {
-      var out = await fn.apply(bridge, args);
-      return out === undefined ? fallback : out;
-    } catch (err) {
-      console.error('[光影] ' + method + ' 调用失败', err);
-      showToast((API_LABEL[method] || '操作') + '失败', 'error');
-      return fallback;
-    }
-  }
-
-  // 写操作专用：失败返回 false 并明确提示，避免「落盘失败却报已保存」
-  var writeApi = (window.ApiWrite && window.ApiWrite.createWriter)
-    ? window.ApiWrite.createWriter(bridge, {
-        onError: function (method, err) {
-          console.error('[光影] ' + method + ' 写入失败', err);
-          showToast((API_LABEL[method] || '保存') + '失败，改动可能未保存，请重试', 'error');
-        }
-      })
-    : function () { return Promise.resolve(true); };
-
-  async function copyText(text, okMessage) {
-    if (typeof bridge.copyText !== 'function') {
-      showToast('当前环境不支持复制', 'error');
-      return;
-    }
-    try {
-      await bridge.copyText(text);
-      showToast(okMessage || '已复制', 'ok');
-    } catch (err) {
-      console.error('[光影] 复制失败', err);
-      showToast('复制失败', 'error');
-    }
-  }
+  var writeApi = ipc.writeApi;
+  function copyText(text, okMessage) { return ipc.copyText(text, okMessage); }
 
   /* ============ 设置读写 ============ */
 
   function mergeSettings(raw) {
-    var source = raw && typeof raw === 'object' ? raw : {};
-    var defaults = DEFAULT_SETTINGS;
-
-    var categories = Array.isArray(source.categories)
-      ? source.categories.filter(function (c) { return typeof c === 'string' && c.trim(); })
-        .map(function (c) { return c.trim(); })
-      : [];
-    if (!categories.length) categories = defaults.categories.slice();
-
-    var last = typeof source.lastCategory === 'string' && categories.indexOf(source.lastCategory) >= 0
-      ? source.lastCategory
-      : categories[0];
-
-    var sw = source.widget && typeof source.widget === 'object' ? source.widget : {};
-    var dw = defaults.widget;
-    var widget = {
-      opacity: typeof sw.opacity === 'number' ? sw.opacity : dw.opacity,
-      blur: typeof sw.blur === 'number' ? sw.blur : dw.blur,
-      scale: typeof sw.scale === 'number' ? sw.scale : dw.scale,
-      expanded: typeof sw.expanded === 'boolean' ? sw.expanded : dw.expanded,
-      rect: (sw.rect && typeof sw.rect.x === 'number' && typeof sw.rect.y === 'number') ? sw.rect : null
-    };
-
-    return {
-      categories: categories,
-      lastCategory: last,
-      launchAtLogin: typeof source.launchAtLogin === 'boolean' ? source.launchAtLogin : defaults.launchAtLogin,
-      alwaysOnTop: typeof source.alwaysOnTop === 'boolean' ? source.alwaysOnTop : defaults.alwaysOnTop,
-      closeToTray: typeof source.closeToTray === 'boolean' ? source.closeToTray : defaults.closeToTray,
-      hotkey: source.hotkey || defaults.hotkey,
-      lastReminded: source.lastReminded && typeof source.lastReminded === 'object' ? source.lastReminded : {},
-      weeklyPlans: source.weeklyPlans && typeof source.weeklyPlans === 'object' && !Array.isArray(source.weeklyPlans)
-        ? source.weeklyPlans : {},
-      syncCode: typeof source.syncCode === 'string' ? source.syncCode : defaults.syncCode,
-      serverUrl: typeof source.serverUrl === 'string' ? source.serverUrl : defaults.serverUrl,
-      syncPaused: typeof source.syncPaused === 'boolean' ? source.syncPaused : false,
-      backup: {
-        enabled: source.backup && typeof source.backup.enabled === 'boolean'
-          ? source.backup.enabled : true
-      },
-      widget: widget
-    };
+    return mergeSettingsRaw(raw, DEFAULT_SETTINGS);
   }
 
   async function persistSettings() {
@@ -275,13 +167,12 @@
 
   function renderHeader() {
     state.today = TM.todayString();
-    if (D['head-date']) D['head-date'].textContent = mmdd(state.today) + ' ' + weekdayOf(state.today);
+    if (D['head-date']) D['head-date'].textContent = headerDateText(state.today);
   }
 
   // 顶栏实时时钟（HH:MM），每秒刷新一次
   function tickClock() {
-    var now = new Date();
-    var text = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    var text = clockText(new Date());
     if (D['head-clock']) D['head-clock'].textContent = text;
     if (D['w-clock']) D['w-clock'].textContent = text;
   }
@@ -293,9 +184,9 @@
 
   function renderPinButton() {
     if (!D['btn-pin']) return;
-    var on = !!state.settings.alwaysOnTop;
-    D['btn-pin'].setAttribute('aria-pressed', String(on));
-    D['btn-pin'].setAttribute('title', on ? '取消窗口置顶' : '窗口置顶');
+    var attrs = pinButtonAttrs(state.settings.alwaysOnTop);
+    D['btn-pin'].setAttribute('aria-pressed', attrs.ariaPressed);
+    D['btn-pin'].setAttribute('title', attrs.title);
   }
 
   async function togglePin() {
@@ -320,7 +211,7 @@
   }
 
   async function switchTab(name) {
-    if (['task', 'daily', 'weekly'].indexOf(name) < 0) return;
+    if (!validTab(name)) return;
     // 切走之前先把待保存的输入落盘，避免丢字
     await flushDailySave();
     await flushWeeklyPlan();
@@ -340,7 +231,7 @@
   // 从收起态一步进入某个视图：先展开面板，再切 Tab。
   // 手柄快捷入口与托盘/主进程的 open-tab 共用，避免「点了没反应」。
   async function openView(tab) {
-    if (['task', 'daily', 'weekly'].indexOf(tab) < 0) return;
+    if (!validTab(tab)) return;
     if (!state.settings.widget.expanded) await toggleExpand();
     await switchTab(tab);
   }
@@ -390,7 +281,7 @@
       return;
     }
 
-    var category = D['qa-category'].value || state.settings.categories[0] || '未分类';
+    var category = D['qa-category'].value || categoryFallback(state.settings.categories, '未分类');
     // 收起态速记默认记在「当前查看的那一天」，避免新任务无截止日而从挂件消失
     var due = D['qa-date'].value;
     if (!due && !state.settings.widget.expanded) due = state.viewDay || state.today;
@@ -1041,263 +932,38 @@
     D['task-editor'].setAttribute('data-new', '1');   // 须在 openEditor 之后（它会先清掉该标记）
   }
 
-  /* ============ 渲染 · 日报 ============ */
-
-  var dailyTimer = null;
-  var dailyDirty = false;
-  var dailyHintTimer = null;
+  /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
 
   function setSaveHint(node, text, saved) {
     node.textContent = text;
     node.classList.toggle('saved', !!saved);
   }
 
-  function renderDailySummary() {
-    var data = RP.buildDaily(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-    D['daily-total'].textContent = String(data.total);
-    D['daily-ai'].textContent = RP.buildDailySummary(state.tasks, state.logs[state.dailyDate], state.dailyDate);
+  var daily = createDaily({
+    getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
+    dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
+    showToast: showToast, document: document
+  });
+  function renderDailySummary() { return daily.renderDailySummary(); }
+  function renderDaily() { return daily.renderDaily(); }
+  function scheduleDailySave() { return daily.scheduleDailySave(); }
+  function flushDailySave() { return daily.flushDailySave(); }
+  function goDaily(dateStr) { return daily.goDaily(dateStr); }
+  function copyDaily() { return daily.copyDaily(); }
 
-    var box = D['daily-summary'];
-    clear(box);
+  /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
-    if (!data.completedByCategory.length) {
-      box.appendChild(el('p', { class: 'empty', text: '今天还没有完成的任务，完成一项后会出现在这里' }));
-      return;
-    }
-    data.completedByCategory.forEach(function (group) {
-      group.tasks.forEach(function (task) {
-        box.appendChild(el('div', { class: 'sum-line' }, [
-          el('span', { class: 'sum-dot', text: '·' }),
-          el('span', { class: 'sum-cat', text: '[' + group.category + ']' }),
-          el('span', { class: 'sum-title', text: task.title })
-        ]));
-      });
-    });
-  }
-
-  function renderDaily() {
-    D['daily-label'].textContent = dateLongCN(state.dailyDate);
-    var entry = state.logs[state.dailyDate] || {};
-
-    // 正在输入的框不回写，避免光标跳动
-    if (document.activeElement !== D['daily-progress']) D['daily-progress'].value = entry.progress || '';
-    if (document.activeElement !== D['daily-issues']) D['daily-issues'].value = entry.issues || '';
-    if (document.activeElement !== D['daily-plan']) D['daily-plan'].value = entry.plan || '';
-
-    renderDailySummary();
-    setSaveHint(D['daily-hint'], '输入后自动保存', false);
-  }
-
-  function scheduleDailySave() {
-    dailyDirty = true;
-    if (dailyTimer) clearTimeout(dailyTimer);
-    dailyTimer = setTimeout(function () {
-      dailyTimer = null;
-      flushDailySave();
-    }, 600);
-  }
-
-  async function flushDailySave() {
-    if (dailyTimer) {
-      clearTimeout(dailyTimer);
-      dailyTimer = null;
-    }
-    if (!dailyDirty) return;
-    dailyDirty = false;
-
-    var date = state.dailyDate;
-    var entry = {
-      date: date,
-      progress: D['daily-progress'].value,
-      issues: D['daily-issues'].value,
-      plan: D['daily-plan'].value,
-      updatedAt: new Date().toISOString()
-    };
-
-    // 三栏全空且此前没有记录 -> 不制造空日志
-    var blank = !entry.progress.trim() && !entry.issues.trim() && !entry.plan.trim();
-    if (blank && !state.logs[date]) return;
-
-    state.logs[date] = entry;
-    if (!await writeApi('saveLogs', state.logs)) {
-      setSaveHint(D['daily-hint'], '保存失败，请重试', false);
-      return;
-    }
-
-    setSaveHint(D['daily-hint'], '已自动保存', true);
-    if (dailyHintTimer) clearTimeout(dailyHintTimer);
-    dailyHintTimer = setTimeout(function () {
-      setSaveHint(D['daily-hint'], '输入后自动保存', false);
-      dailyHintTimer = null;
-    }, 2000);
-  }
-
-  async function goDaily(dateStr) {
-    if (!dateStr || dateStr === state.dailyDate) return;
-    await flushDailySave();
-    state.dailyDate = dateStr;
-    renderDaily();
-  }
-
-  async function copyDaily() {
-    await flushDailySave();
-    try {
-      var data = RP.buildDaily(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-      var summary = RP.buildDailySummary(state.tasks, state.logs[state.dailyDate], state.dailyDate);
-      await copyText(summary + '\n\n' + RP.formatDaily(data), '已复制日报');
-    } catch (err) {
-      console.error('[光影] 生成日报失败', err);
-      showToast('生成日报失败', 'error');
-    }
-  }
-
-  /* ============ 渲染 · 周报 ============ */
-
-  var weeklyTimer = null;
-  var weeklyDirty = false;
-
-  function renderWeekly() {
-    var start = state.weekStart || RP.weekStartOf(TM.todayString());
-    state.weekStart = start;
-
-    var key = RP.isoWeekKey(start);
-    var plans = state.settings.weeklyPlans || {};
-    var override = typeof plans[key] === 'string' ? plans[key] : '';
-    var data = RP.buildWeekly(state.tasks, state.logs, start, override);
-
-    D['weekly-label'].textContent = data.weekKey + ' · ' + data.rangeText;
-    D['weekly-total'].textContent = String(data.total);
-    D['weekly-ai'].textContent = RP.buildWeeklySummary(state.tasks, state.logs, start, override);
-
-    // 一、本周完成
-    var doneBox = D['weekly-completed'];
-    clear(doneBox);
-    if (!data.completedByCategory.length) {
-      doneBox.appendChild(el('p', { class: 'empty', text: '本周还没有完成的任务，完成后会自动汇总' }));
-    } else {
-      data.completedByCategory.forEach(function (group) {
-        var block = el('div', { class: 'wk-group' });
-        block.appendChild(el('div', { class: 'wk-cat' }, [
-          el('span', { text: group.category }),
-          el('span', { class: 'n', text: group.tasks.length + ' 项' })
-        ]));
-        group.tasks.forEach(function (task) {
-          block.appendChild(el('div', { class: 'wk-item', text: task.title }));
-        });
-        doneBox.appendChild(block);
-      });
-    }
-
-    // 二、本周进展
-    var progressBox = D['weekly-progress'];
-    clear(progressBox);
-    if (!data.progress.length) {
-      progressBox.appendChild(el('p', { class: 'empty', text: '这一周还没有填写进展，可在日报里补记' }));
-    } else {
-      data.progress.forEach(function (item) {
-        progressBox.appendChild(el('div', { class: 'wk-entry' }, [
-          el('span', { class: 'wk-date', text: '【' + mmdd(item.date) + '】' }),
-          item.text
-        ]));
-      });
-    }
-
-    // 三、问题与风险
-    var issuesBox = D['weekly-issues'];
-    clear(issuesBox);
-    if (!data.issues.length) {
-      issuesBox.appendChild(el('p', { class: 'empty', text: '这一周还没有记录问题，遇到卡点随手记下' }));
-    } else {
-      data.issues.forEach(function (item) {
-        issuesBox.appendChild(el('div', { class: 'wk-entry' }, [
-          el('span', { class: 'wk-date', text: '【' + mmdd(item.date) + '】' }),
-          item.text
-        ]));
-      });
-    }
-
-    // 四、下周计划（预填最后一天的「明日计划」，可改）
-    if (document.activeElement !== D['weekly-plan']) {
-      D['weekly-plan'].value = data.nextPlan || '';
-    }
-
-    // 五、数据概览
-    var overview = D['weekly-overview'];
-    clear(overview);
-    overview.appendChild(el('div', { class: 'ov-total' }, [
-      el('span', { class: 'n', text: String(data.total) }),
-      el('span', { class: 'l', text: '项完成' })
-    ]));
-
-    if (!data.distribution.length) {
-      overview.appendChild(el('p', { class: 'empty', text: '这一周还没有完成记录，先完成一项任务' }));
-    } else {
-      var max = data.distribution.reduce(function (m, item) { return Math.max(m, item.count); }, 1);
-      data.distribution.forEach(function (item) {
-        var row = el('div', { class: 'dist-row' });
-        row.appendChild(el('span', { class: 'name', text: item.category }));
-        var bar = el('div', { class: 'dist-bar' });
-        var fill = el('i');
-        fill.style.width = Math.round((item.count / max) * 100) + '%';
-        bar.appendChild(fill);
-        row.appendChild(bar);
-        row.appendChild(el('span', { class: 'num', text: String(item.count) }));
-        overview.appendChild(row);
-      });
-    }
-  }
-
-  function scheduleWeeklyPlanSave() {
-    weeklyDirty = true;
-    if (weeklyTimer) clearTimeout(weeklyTimer);
-    weeklyTimer = setTimeout(function () {
-      weeklyTimer = null;
-      flushWeeklyPlan();
-    }, 600);
-  }
-
-  async function flushWeeklyPlan() {
-    if (weeklyTimer) {
-      clearTimeout(weeklyTimer);
-      weeklyTimer = null;
-    }
-    if (!weeklyDirty) return;
-    weeklyDirty = false;
-
-    var key = RP.isoWeekKey(state.weekStart);
-    if (!state.settings.weeklyPlans || typeof state.settings.weeklyPlans !== 'object') {
-      state.settings.weeklyPlans = {};
-    }
-    state.settings.weeklyPlans[key] = D['weekly-plan'].value;
-    if (!await persistSettings()) {
-      weeklyDirty = true;   // 允许下次重试
-      setSaveHint(D['weekly-hint'], '保存失败，请重试', false);
-      return;
-    }
-    setSaveHint(D['weekly-hint'], '已保存', true);
-    setTimeout(function () { setSaveHint(D['weekly-hint'], '计划改动自动保存', false); }, 2000);
-  }
-
-  async function goWeek(delta) {
-    await flushWeeklyPlan();
-    state.weekStart = RP.addDays(state.weekStart, delta);
-    renderWeekly();
-  }
-
-  async function copyWeekly() {
-    await flushWeeklyPlan();
-    try {
-      var key = RP.isoWeekKey(state.weekStart);
-      var plans = state.settings.weeklyPlans || {};
-      var override = typeof plans[key] === 'string' ? plans[key] : '';
-      var data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
-      var summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
-      await copyText(summary + '\n\n' + RP.formatWeekly(data), '已复制周报');
-    } catch (err) {
-      console.error('[光影] 生成周报失败', err);
-      showToast('生成周报失败', 'error');
-    }
-  }
+  var weekly = createWeekly({
+    getState: () => state, getD: () => D, RP: RP, TM: TM,
+    el: el, clear: clear, mmdd: mmdd, persistSettings: persistSettings,
+    copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
+    document: document
+  });
+  function renderWeekly() { return weekly.renderWeekly(); }
+  function scheduleWeeklyPlanSave() { return weekly.scheduleWeeklyPlanSave(); }
+  function flushWeeklyPlan() { return weekly.flushWeeklyPlan(); }
+  function goWeek(delta) { return weekly.goWeek(delta); }
+  function copyWeekly() { return weekly.copyWeekly(); }
 
   /* ============ 设置弹窗 ============ */
 
@@ -1321,11 +987,6 @@
     });
   }
 
-  function fmtBackupTime(ts) {
-    try { return new Date(ts).toLocaleString('zh-CN', { hour12: false }); }
-    catch (e) { return String(ts); }
-  }
-
   async function renderBackupArea() {
     if (!D['backup-list']) return;
     var enabled = state.settings.backup ? state.settings.backup.enabled !== false : true;
@@ -1335,9 +996,7 @@
       if (!res || res.ok === false) throw new Error((res && res.error) || '读取失败');
       var list = D['backup-list'];
       clear(list);
-      D['backup-status'].textContent = (enabled ? '自动备份已开启 · ' : '自动备份已关闭 · ') +
-        '已用 ' + (res.usage ? (res.usage / 1024).toFixed(0) + ' KB' : '0 KB') +
-        ' · 保留最近 10 份 + 每日 7 份';
+      D['backup-status'].textContent = backupStatusText(enabled, res.usage);
       if (!res.items.length) {
         list.appendChild(el('p', { class: 'empty', text: '还没有恢复点，先点「立即备份」' }));
         return;
@@ -1350,10 +1009,7 @@
         list.appendChild(el('div', { class: 'backup-row' }, [
           el('div', { class: 'backup-meta' }, [
             el('strong', { text: fmtBackupTime(item.createdAt) }),
-            el('span', {
-              text: '任务 ' + item.taskCount + ' · 日志 ' + item.logDays + ' 天' +
-                (item.hasSyncCode ? ' · 含同步码' : ' · 脱敏')
-            })
+            el('span', { text: backupItemMeta(item) })
           ]),
           el('div', { class: 'backup-actions' }, [restore, exportBtn])
         ]));
@@ -1414,12 +1070,10 @@
 
   function applyDataStatus(status) {
     if (!D['data-error']) return;
-    var corrupt = ['tasks', 'logs', 'settings'].filter(function (key) {
-      return status && status[key] && status[key].corrupt;
-    });
+    var corrupt = corruptKeys(status);
     D['data-error'].hidden = corrupt.length === 0;
     if (corrupt.length) {
-      D['data-error-text'].textContent = '损坏文件：' + corrupt.join(', ') + '；原文件未被覆盖。';
+      D['data-error-text'].textContent = corruptText(corrupt);
     }
   }
 
