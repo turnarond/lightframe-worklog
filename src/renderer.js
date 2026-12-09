@@ -9,6 +9,7 @@ import { createDaily } from './daily.mjs';
 import { createWeekly } from './weekly.mjs';
 import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptText } from './backupDisplay.mjs';
 import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
+import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
 
 (function () {
   'use strict';
@@ -77,6 +78,7 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
     lastSyncAt: '',
     syncState: '',        // configuring | offline | syncing | synced | error
     syncPending: 0,       // 待推送本地改动条数
+    conflicts: [],        // 同步冲突快照（conflicts.json）
     tasks: [],
     logs: {},
     today: TM.todayString(),
@@ -1151,6 +1153,19 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
       D['sync-resume'].hidden = !state.settings.syncPaused || !state.settings.syncCode;
     }
     if (D['sync-now']) D['sync-now'].disabled = (state.syncState === 'syncing');
+    if (D['sync-health-state']) {
+      var healthState = (!state.settings.syncCode || !state.settings.serverUrl) ? '未配置'
+        : state.settings.syncPaused ? '已暂停'
+          : state.syncState === 'syncing' ? '同步中'
+            : state.syncState === 'offline' ? '离线'
+              : state.syncState === 'error' ? '失败'
+                : state.lastSyncAt ? '已同步' : '已启用';
+      D['sync-health-state'].textContent = healthState;
+      D['sync-health-last'].textContent = state.lastSyncAt ? fmtTime(state.lastSyncAt) : '—';
+      D['sync-health-pending'].textContent = (state.syncPending || 0) + ' 条';
+      D['sync-health-error'].textContent = state.syncError || '—';
+      D['sync-health-error'].className = 'v' + (state.syncError ? ' sync-err' : '');
+    }
   }
 
   async function onManualSync() {
@@ -1199,11 +1214,105 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
     showToast('已退出同步（云端数据保留）');
   }
 
+  // ---------- 冲突中心 ----------
+  function conflictTime(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      return String(ts);
+    }
+  }
+
+  function renderConflictArea() {
+    if (!D['conflict-list'] || !D['conflict-status']) return;
+    var items = state.conflicts || [];
+    D['conflict-status'].textContent = items.length
+      ? ('共 ' + items.length + ' 条待处理冲突')
+      : '暂无冲突';
+    D['conflict-list'].textContent = '';
+    items.forEach(function (item) {
+      var row = document.createElement('div');
+      row.className = 'conflict-item';
+
+      var head = document.createElement('div');
+      head.className = 'conflict-head';
+      head.textContent = conflictTypeLabel(item.type) + ' · ' + (item.title || item.key) + ' · ' + conflictTime(item.at);
+
+      var diff = document.createElement('div');
+      diff.className = 'conflict-diff';
+      diff.textContent = '本地：' + rowSummary(item.type, item.local) +
+        ' ／ 远端：' + rowSummary(item.type, item.remote);
+
+      var actions = document.createElement('div');
+      actions.className = 'conflict-actions';
+      var restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'btn-mini primary';
+      restoreBtn.textContent = '恢复本地版本';
+      restoreBtn.addEventListener('click', function () { restoreConflict(item.id); });
+      var ignoreBtn = document.createElement('button');
+      ignoreBtn.type = 'button';
+      ignoreBtn.className = 'btn-mini';
+      ignoreBtn.textContent = '忽略';
+      ignoreBtn.addEventListener('click', function () { ignoreConflict(item.id); });
+      actions.appendChild(restoreBtn);
+      actions.appendChild(ignoreBtn);
+
+      row.appendChild(head);
+      row.appendChild(diff);
+      row.appendChild(actions);
+      D['conflict-list'].appendChild(row);
+    });
+    if (D['conflict-clear']) D['conflict-clear'].disabled = !items.length;
+  }
+
+  async function loadConflicts() {
+    if (typeof bridge.listConflicts !== 'function') return;
+    try {
+      var items = await bridge.listConflicts();
+      state.conflicts = Array.isArray(items) ? items : [];
+    } catch (e) {
+      state.conflicts = [];
+    }
+    renderConflictArea();
+  }
+
+  async function restoreConflict(id) {
+    var item = (state.conflicts || []).find(function (x) { return x.id === id; });
+    var msg = '恢复本地版本会用旧快照覆盖当前数据，确定继续？';
+    if (item) {
+      msg += '\n\n' + conflictTypeLabel(item.type) + ' · ' + (item.title || item.key) +
+        '\n本地：' + rowSummary(item.type, item.local) +
+        '\n远端：' + rowSummary(item.type, item.remote);
+    }
+    if (!window.confirm(msg)) return;
+    var res = await apiCall('restoreConflict', { ok: false }, id);
+    if (!res || !res.ok) {
+      showToast((res && res.error) || '恢复失败', 'error');
+      return;
+    }
+    if (res.warning) showToast(res.warning, 'warn');
+    else showToast('已恢复本地版本，正在同步', 'ok');
+    await loadConflicts();
+  }
+
+  async function ignoreConflict(id) {
+    await apiCall('removeConflict', { ok: false }, id);
+    await loadConflicts();
+  }
+
+  async function clearConflicts() {
+    await apiCall('clearConflicts', { ok: false });
+    await loadConflicts();
+  }
+
   function openSettings() {
     renderSettings();
     D['settings-modal'].hidden = false;
     D['cat-input'].value = '';
     D['settings-close'].focus();
+    loadConflicts();
   }
 
   function closeSettings() {
@@ -1347,6 +1456,7 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
         showToast('同步已恢复', 'ok');
       });
     }
+    if (D['conflict-clear']) D['conflict-clear'].addEventListener('click', clearConflicts);
 
     D['backup-enabled'].addEventListener('change', async function () {
       state.settings.backup = Object.assign({}, state.settings.backup, {
@@ -1544,6 +1654,8 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',
       'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
+      'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',
+      'conflict-block', 'conflict-status', 'conflict-list', 'conflict-clear',
       'backup-block', 'backup-enabled', 'backup-status', 'backup-create', 'backup-import',
       'backup-open', 'backup-list', 'backup-file',
       'data-error', 'data-error-text', 'data-error-restore', 'data-error-export'
@@ -1638,22 +1750,29 @@ import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback }
     if (typeof bridge.onSyncConflict === 'function') {
       bridge.onSyncConflict(function (info) {
         if (!info) return;
+        loadConflicts();
         var key = (info.type || '') + ':' + (info.key || '');
         // 同一冲突 60s 内只提示一次，避免 30s 轮询重复打扰
         if (!conflictThrottle.shouldNotify(key)) return;
         showToast('「' + (info.title || '条目') + '」已被另一台设备更新', 'warn');
       });
     }
+    loadConflicts();
     if (typeof bridge.onRefresh === 'function') {
       bridge.onRefresh(async function () {
         try {
+          // 数据可能被外部整份替换（备份恢复）或回写（冲突恢复）：三类都重载
+          state.settings = mergeSettings(await apiCall('loadSettings', state.settings));
           state.tasks = normalizeTasks(await apiCall('loadTasks', state.tasks));
+          state.logs = (await apiCall('loadLogs', state.logs)) || {};
           state.today = TM.todayString();
           renderHeader();
           renderTasks();
           renderWidget();
-          if (state.tab === 'daily') renderDailySummary();
-          if (state.tab === 'weekly') renderWeekly();
+          renderDaily();
+          renderWeekly();
+          if (D['settings-modal'] && !D['settings-modal'].hidden) renderSettings();
+          await loadConflicts();
         } catch (err) {
           console.error('[光影] 刷新失败', err);
         }

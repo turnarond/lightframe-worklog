@@ -277,3 +277,32 @@ test('DEFAULT_SETTINGS 包含备份与同步暂停字段', () => {
   assert.deepEqual(S.DEFAULT_SETTINGS.backup, { enabled: true });
   assert.equal(typeof S.defaultSyncMeta, 'function');
 });
+
+test('Conflict store: 持久化往返、损坏降级为空、上限 50 条', async () => {
+  const file = path.join(tmpDir(), 'conflicts.json');
+  const store = S.createConflictStore(file);
+  assert.deepEqual((await store.load()).items, []);
+
+  const entry = {
+    type: 'tasks', key: 't1', title: '写周报', at: 10,
+    local: { id: 't1', title: '写周报', updatedAt: 1 }, remote: null
+  };
+  await store.save({ version: 1, items: [entry] });
+  const loaded = await store.load();
+  assert.equal(loaded.items.length, 1);
+  assert.equal(loaded.items[0].id, 'tasks:t1:1');
+  assert.equal(loaded.items[0].remote, null);
+
+  const many = [];
+  for (let i = 0; i < 60; i++) {
+    many.push({ type: 'tasks', key: 'k' + i, at: i, local: { id: 'k' + i, updatedAt: i } });
+  }
+  await store.save({ version: 1, items: many });
+  const capped = await store.load();
+  assert.equal(capped.items.length, 50);
+  assert.equal(capped.items[0].key, 'k0');
+  assert.equal(capped.items[49].key, 'k49');
+
+  writeRaw(file, '{broken json');
+  assert.deepEqual((await store.load()).items, []);
+});

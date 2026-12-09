@@ -45,6 +45,10 @@ test('冲突检测：本地未确认改动被服务端较新版本覆盖 → 触
   assert.strictEqual(ctx.conflicts[0].type, 'tasks');
   assert.strictEqual(ctx.conflicts[0].key, 't1');
   assert.strictEqual(ctx.conflicts[0].title, 'B 的改动');
+  // 冲突中心需要被覆盖的本地版本与远端版本原文
+  assert.deepStrictEqual(ctx.conflicts[0].local, { id: 't1', title: 'B 的改动', updatedAt: 115 });
+  assert.strictEqual(ctx.conflicts[0].remote.title, 'A 的改动');
+  assert.strictEqual(ctx.conflicts[0].remote.updatedAt, 120);
 });
 
 test('冲突检测：本地改动更新（LWW 胜出，服务端版本更旧）→ 不触发冲突', async function () {
@@ -66,6 +70,8 @@ test('冲突检测：服务端软删（deletedAt 更新）→ 本地未确认改
   await ctx.engine.pull();
   assert.strictEqual(ctx.conflicts.length, 1);
   assert.strictEqual(ctx.conflicts[0].title, 'B');
+  assert.strictEqual(ctx.conflicts[0].local.title, 'B');
+  assert.strictEqual(ctx.conflicts[0].remote.deletedAt, 120);
 });
 
 test('冲突检测：语义字段相同（仅 updatedAt 不同）→ 不误报冲突', async function () {

@@ -310,3 +310,27 @@
 .toast.actionable { pointer-events: auto; }
 .toast.info { background: var(--ink-soft); }
 
+
+/* ---------- 同步健康与冲突中心 ---------- */
+.sync-health {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 8px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.sync-health .k { color: var(--ink-faint); }
+.sync-health .v { color: var(--ink); }
+.sync-health .v.sync-err { color: var(--p-high); }
+
+.conflict-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.conflict-item {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 6px 8px;
+  background: var(--white);
+}
+.conflict-head { font-size: 12px; font-weight: 600; color: var(--ink); }
+.conflict-diff { margin: 2px 0 5px; font-size: 11px; color: var(--ink-soft); word-break: break-all; }
+.conflict-actions { display: flex; gap: 6px; }

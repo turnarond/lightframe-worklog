@@ -21,7 +21,7 @@ const {
 } = require('electron');
 
 const {
-  createTaskStore, createLogStore, createSettingsStore, createSyncMetaStore,
+  createTaskStore, createLogStore, createSettingsStore, createSyncMetaStore, createConflictStore,
   defaultSyncMeta, DEFAULT_SETTINGS
 } = require('./src/store.js');
 const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
@@ -37,6 +37,8 @@ const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
 const { registerBackupIpc } = require('./main/ipc-backup.mjs');
 const { registerSyncIpc } = require('./main/ipc-sync.mjs');
+const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
+const { createConflictService } = require('./main/conflicts.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -88,6 +90,8 @@ let syncTimer = null;
 let stores = null;
 let syncBridge = null;
 let syncMetaStore = null;
+let conflictStore = null;
+let conflictService = null;
 let backupManager = null;
 let dataBusy = false;
 
@@ -171,7 +175,22 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
+// 同步状态同时反映到托盘 tooltip（模块内的 sendToMain 也会经过这里）
+function updateTrayTooltip(payload) {
+  if (!tray) return;
+  const labels = {
+    configuring: '未配置同步', idle: '未启用同步', paused: '同步已暂停',
+    offline: '离线', syncing: '同步中…', synced: '已同步', error: '同步失败'
+  };
+  let text = '光影工作志 · ' + (labels[payload && payload.state] || '未启用同步');
+  if (payload && typeof payload.pending === 'number' && payload.pending > 0) {
+    text += ' · 待推送 ' + payload.pending + ' 条';
+  }
+  try { tray.setToolTip(text); } catch (err) { /* 忽略 */ }
+}
+
 function sendToMain(channel, payload) {
+  if (channel === 'sync:status') updateTrayTooltip(payload);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
@@ -318,6 +337,14 @@ async function updateLastSyncAt(ts) {
   } catch (e) { /* 忽略持久化失败 */ }
 }
 
+// 冲突快照落盘失败只告警，绝不影响同步主流程
+function captureConflict(info) {
+  if (!conflictService) return;
+  conflictService.capture(info).catch(function (err) {
+    console.warn('[sync] 保存冲突快照失败：', err && err.message);
+  });
+}
+
 async function runSync() {
   if (settings.syncPaused || dataBusy) {
     sendToMain('sync:status', { state: 'paused' });
@@ -384,6 +411,12 @@ function registerIpc() {
     sendToMain: sendToMain
   });
 
+  // 冲突中心 IPC（conflicts:*）见 main/ipc-conflicts.mjs
+  registerConflictIpc({
+    ipcMain: ipcMain,
+    conflictService: conflictService
+  });
+
   // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
   registerBackupIpc({
     ipcMain: ipcMain,
@@ -408,7 +441,8 @@ function registerIpc() {
     shell: shell,
     fsp: fsp,
     path: path,
-    getUserData: () => app.getPath('userData')
+    getUserData: () => app.getPath('userData'),
+    onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve())
   });
 
   // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs
@@ -461,13 +495,18 @@ async function bootstrap() {
 
   // v3.0：本地 store 不变，新增 SyncEngine 桥接；登录后置 baseUrl/token 才会真正推送
   syncMetaStore = createSyncMetaStore(path.join(userData, 'syncmeta.json'), { beforeWrite: beforeWrite });
+  // 冲突快照独立文件：不参与同步，也不进自动备份
+  conflictStore = createConflictStore(path.join(userData, 'conflicts.json'));
   syncBridge = createSyncBridge({
     tasksStore: stores.tasks,
     logsStore: stores.logs,
     settingsStore: stores.settings,
     syncMetaStore: syncMetaStore,
     onError: function (msg) { sendToMain('sync:status', { state: 'error', error: msg }); },
-    onConflict: function (info) { sendToMain('sync:conflict', info); }
+    onConflict: function (info) {
+      sendToMain('sync:conflict', info);
+      captureConflict(info);
+    }
   });
 
   const settingsStatus = await stores.settings.loadWithStatus();
@@ -484,6 +523,23 @@ async function bootstrap() {
   const logsStatus = await stores.logs.loadWithStatus();
   dataStatus.logs = logsStatus;
   logsCache = logsStatus.data;
+
+  // 冲突中心：快照读取、恢复本地版本、忽略/清空
+  conflictService = createConflictService({
+    conflictStore: conflictStore,
+    tasksStore: stores.tasks,
+    logsStore: stores.logs,
+    getTasks: () => tasksCache,
+    setTasks: (v) => { tasksCache = v; },
+    getLogs: () => logsCache,
+    setLogs: (v) => { logsCache = v; },
+    getSettings: () => settings,
+    persistSettingsStrict: persistSettingsStrict,
+    markDirty: (type) => { if (syncBridge) syncBridge.markDirty(type); },
+    refresh: () => sendToMain('refresh'),
+    now: () => Date.now(),
+    assertWritable: assertWritable
+  });
 
   ready = true;
 

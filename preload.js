@@ -39,6 +39,12 @@ contextBridge.exposeInMainWorld('api', {
   syncClear: function () { return ipcRenderer.invoke('sync:clear'); },
   syncNow: function () { return ipcRenderer.invoke('sync:now'); },
 
+  // 冲突中心
+  listConflicts: function () { return ipcRenderer.invoke('conflicts:list'); },
+  restoreConflict: function (id) { return ipcRenderer.invoke('conflicts:restore', id); },
+  removeConflict: function (id) { return ipcRenderer.invoke('conflicts:remove', id); },
+  clearConflicts: function () { return ipcRenderer.invoke('conflicts:clear'); },
+
   // 应用动作
   copyText: function (text) { return ipcRenderer.invoke('app:copy', text); },
   quit: function () { return ipcRenderer.invoke('app:quit'); },

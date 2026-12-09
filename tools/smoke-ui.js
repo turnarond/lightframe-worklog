@@ -294,6 +294,10 @@ async function main() {
       await ev("!!document.getElementById('data-error') && !!document.getElementById('data-error-restore')");
     results['同步码区控件齐全'] =
       await ev("!!document.getElementById('sync-code') && !!document.getElementById('sync-apply') && !!document.getElementById('sync-generate') && !!document.getElementById('sync-clear')");
+    results['同步健康面板字段齐全'] =
+      await ev("!!document.getElementById('sync-health-state') && !!document.getElementById('sync-health-last') && !!document.getElementById('sync-health-pending') && !!document.getElementById('sync-health-error')");
+    results['冲突中心已渲染'] =
+      await ev("(async function(){var n=document.getElementById('conflict-list');if(!n||!document.getElementById('conflict-clear'))return false;if(typeof window.api.listConflicts!=='function')return false;var items=await window.api.listConflicts();return Array.isArray(items);})()");
     results['同步码模块在渲染进程可用'] =
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
     results['默认透明度归一为 0.9'] =
