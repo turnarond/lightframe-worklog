@@ -52,6 +52,30 @@ function updateOptionsErrors(opts) {
   return [];
 }
 
+// 签名闸门：是否强制要求发布产物已签名。
+// 默认不强制（保持未签名发布的既有行为），显式 --require-signature 或
+// REQUIRE_SIGNATURE=1 时强制；此时未签名产物会阻断发布。
+function signatureGateRequired(opts, env) {
+  const o = opts || {};
+  const e = env || {};
+  const flag = o['require-signature'];
+  const flagText = String(flag == null ? '' : flag).trim().toLowerCase();
+  if (flag === true || flagText === '1' || flagText === 'true' || flagText === 'yes') return true;
+  const raw = String(e.REQUIRE_SIGNATURE || '').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
+// 签名闸门：依据校验结果决定是否放行。
+// required=false 时仅告警；required=true 时未签名/签名无效一律阻断。
+function signatureGateDecision(gate, required) {
+  const g = gate || { ok: false, message: '未找到可校验的签名产物', unsigned: [], invalid: [] };
+  if (g.ok) return { ok: true, level: 'info', message: g.message || '签名有效' };
+  if (!required) {
+    return { ok: true, level: 'warn', message: '产物未签名（未强制）：' + g.message };
+  }
+  return { ok: false, level: 'error', message: '签名校验未通过，已阻断发布：' + g.message };
+}
+
 function rewriteLatestArtifact(text, fileName) {
   const src = String(text == null ? '' : text);
   if (!fileName || /[\r\n]/.test(fileName)) throw new Error('产物文件名不合法: ' + fileName);
@@ -171,5 +195,5 @@ module.exports = {
   parseReleaseArgs, validateVersionTrio, isCleanStatus, runCheck, renderReleaseNotes, releaseCommands,
   sha256File, sha512File, sha512Base64File, md5File, findCachedElectron, resolveAbsentMarker,
   updateOptionsErrors, rewriteLatestArtifact, reconcileLatest, verifyUpdateArgs,
-  verifyRuntimePayload, collectSyntaxTargets
+  verifyRuntimePayload, collectSyntaxTargets, signatureGateRequired, signatureGateDecision
 };

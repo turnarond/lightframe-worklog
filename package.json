@@ -57,7 +57,10 @@
         "nsis",
         "portable"
       ],
-      "icon": "assets/icon.png"
+      "icon": "assets/icon.png",
+      "signtoolOptions": {
+        "sign": "./scripts/sign.js"
+      }
     },
     "nsis": {
       "oneClick": false,
