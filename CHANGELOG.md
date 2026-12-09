@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+（暂无）
+
+## [2.15.0] - 2026-12-09 · 代码签名接入
+
 ### Added
 - Windows 代码签名接入：`scripts/sign.js` + `scripts/sign-lib.js`，支持本地证书（PFX / Windows 证书存储，含 LocalMachine `/sm`）与 SignPath 两种模式；无凭据时保持未签名构建。
 - 发布签名闸门：`scripts/release.js` 默认对未签名产物告警放行，`--require-signature` 或 `REQUIRE_SIGNATURE=1` 时未签名/签名无效即阻断发布。
@@ -11,6 +15,9 @@
 ### Changed
 - SignPath 凭据半配置或非法签名模式改为显式报错，不再静默降级为未签名构建。
 - `build.win.signtoolOptions.sign` 接线到自定义签名钩子，签名发生在 blockmap / latest.yml 生成之前。
+
+### 说明
+- 本版安装包仍未签名（当前无证书）；签名能力已交付，拿到证书后以 `--require-signature` 验证。
 
 ## [2.14.0] - 2026-12-08 · Phase 2 工程健康
 
