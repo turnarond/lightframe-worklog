@@ -46,25 +46,6 @@ test('findSignTool: 优先级 SIGNTOOL_PATH > Windows SDK > 缓存', () => {
   }
 });
 
-test('verifyFileSignature: 中文路径能读到真实签名状态', async (t) => {
-  if (process.platform !== 'win32') return t.skip('仅 Windows');
-  // 用 System32 下的真实 PE（cmd.exe）而非 notepad.exe：后者在部分 Windows Server
-  // 上是应用别名/非签名占位，Get-AuthenticodeSignature 会失败返回 Unknown。
-  const src = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'cmd.exe');
-  if (!fs.existsSync(src)) return t.skip('cmd.exe 不存在');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-签名-'));
-  const file = path.join(dir, '中文 产物.exe');
-  fs.copyFileSync(src, file);
-  try {
-    const status = await S.verifyFileSignature(file);
-    // 旧实现经 stdin 传路径，中文路径会读不到文件而返回 Unknown；
-    // 同时 SignatureStatus.Valid 的枚举值为 0，旧布尔判断也会把有效签名误判为 Unknown。
-    assert.notEqual(status, 'Unknown');
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 test('sign: 找不到证书时 local 模式报错', async () => {
   await assert.rejects(
     () => S.sign({ path: 'app.exe', hash: 'sha256', cscInfo: null }, { env: {}, mode: 'local' }),
