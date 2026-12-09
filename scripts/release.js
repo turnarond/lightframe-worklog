@@ -180,6 +180,33 @@ function collectMaterials(opts, version, installer, out, log) {
   return { distDir, files };
 }
 
+// 签名闸门：校验发布产物的 Authenticode 签名状态。
+// 默认仅告警（保持未签名发布的既有行为）；--require-signature 或
+// REQUIRE_SIGNATURE=1 时强制，未签名/签名无效一律阻断发布。
+async function checkSignatureGate(opts, files, log, env) {
+  log = log || noopLog();
+  const required = lib.signatureGateRequired(opts, env || process.env);
+  const sign = require('./sign.js');
+  const targets = (files || []).filter((f) => /\.exe$/i.test(f));
+  if (!targets.length) {
+    if (required) {
+      throw new Error('已要求签名，但没有可校验的 exe 产物');
+    }
+    log.log('SKIP 签名闸门: 无可校验的 exe 产物');
+    return { ok: true, required: required };
+  }
+  const { results, gate } = await sign.verifyArtifacts(targets);
+  for (const item of results) {
+    log.log('签名状态 ' + item.name + ': ' + item.status);
+  }
+  const decision = lib.signatureGateDecision(gate, required);
+  if (!decision.ok) {
+    throw new Error(decision.message);
+  }
+  log.log((decision.level === 'warn' ? 'WARN ' : 'OK ') + '签名闸门: ' + decision.message);
+  return { ok: true, required: required, gate: gate };
+}
+
 function verifyUpdate(opts, version, log) {
   log = log || noopLog();
   const oldAppDir = path.resolve(opts['old-app-dir']);
@@ -193,7 +220,7 @@ function verifyUpdate(opts, version, log) {
   log.log('OK 更新下载验证通过，日志: ' + logFile);
 }
 
-if (require.main === module) {
+async function main() {
   const opts = lib.parseReleaseArgs(process.argv.slice(2));
   if (opts.check) {
     try {
@@ -202,41 +229,50 @@ if (require.main === module) {
       console.error(e && e.message ? e.message : e);
       process.exit(1);
     }
-  } else {
-    const version = opts.version || require('../package.json').version;
-    const log = makeLogger(version);
+    return;
+  }
+  const version = opts.version || require('../package.json').version;
+  const log = makeLogger(version);
+  try {
+    log.log('release v' + version + ' 完整模式开始');
+    log.log('参数: ' + JSON.stringify(opts));
+    const optErrs = lib.updateOptionsErrors(opts);
+    if (optErrs.length) throw new Error(optErrs.join('\n'));
+    const v = preflight(opts);
+    log.log('OK 预检 v' + v);
+    let absentMarker;
     try {
-      log.log('release v' + version + ' 完整模式开始');
-      log.log('参数: ' + JSON.stringify(opts));
-      const optErrs = lib.updateOptionsErrors(opts);
-      if (optErrs.length) throw new Error(optErrs.join('\n'));
-      const v = preflight(opts);
-      log.log('OK 预检 v' + v);
-      let absentMarker;
-      try {
-        absentMarker = lib.resolveAbsentMarker({
-          version: v,
-          previousVersion: opts['previous-version'] || resolvePreviousTag(v),
-          explicit: opts['absent-marker']
-        });
-      } catch (e) { throw new Error(e.message); }
-      log.log('absent-marker: ' + absentMarker);
-      const { out, installer } = buildAndVerify(opts, v, absentMarker, log);
-      const { files } = collectMaterials(opts, v, installer, out, log);
-      if (opts['skip-update'] === true) {
-        log.log('SKIP verify-update: 显式 --skip-update');
-      } else {
-        verifyUpdate(opts, v, log);
-      }
-      log.log('RESULT PASS');
-      // 发布命令只在更新验证成功（或显式跳过）后输出，失败时不得出现
-      console.log(lib.releaseCommands(v, files).join('\n'));
-      console.log('发布日志: ' + log.file);
-    } catch (e) {
-      log.log('RESULT FAIL: ' + (e && e.message ? e.message : e));
-      console.error(e && e.message ? e.message : e);
-      process.exit(1);
+      absentMarker = lib.resolveAbsentMarker({
+        version: v,
+        previousVersion: opts['previous-version'] || resolvePreviousTag(v),
+        explicit: opts['absent-marker']
+      });
+    } catch (e) { throw new Error(e.message); }
+    log.log('absent-marker: ' + absentMarker);
+    const { out, installer } = buildAndVerify(opts, v, absentMarker, log);
+    const { files } = collectMaterials(opts, v, installer, out, log);
+    await checkSignatureGate(opts, files, log);
+    if (opts['skip-update'] === true) {
+      log.log('SKIP verify-update: 显式 --skip-update');
+    } else {
+      verifyUpdate(opts, v, log);
     }
+    log.log('RESULT PASS');
+    // 发布命令只在更新验证成功（或显式跳过）后输出，失败时不得出现
+    console.log(lib.releaseCommands(v, files).join('\n'));
+    console.log('发布日志: ' + log.file);
+  } catch (e) {
+    log.log('RESULT FAIL: ' + (e && e.message ? e.message : e));
+    console.error(e && e.message ? e.message : e);
+    process.exit(1);
   }
 }
-module.exports = { preflight, buildAndVerify, collectMaterials, verifyUpdate, resolvePreviousTag };
+
+if (require.main === module) {
+  main().catch((e) => {
+    console.error(e && e.message ? e.message : e);
+    process.exit(1);
+  });
+}
+
+module.exports = { preflight, buildAndVerify, collectMaterials, verifyUpdate, resolvePreviousTag, checkSignatureGate, main: main };

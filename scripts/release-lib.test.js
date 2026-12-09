@@ -194,3 +194,33 @@ test('sha512Base64File 与 latest.yml 的 base64 口径一致', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('signatureGateRequired: 默认不强制，显式开关或环境变量才强制', () => {
+  assert.equal(lib.signatureGateRequired({}, {}), false);
+  assert.equal(lib.signatureGateRequired({ 'require-signature': true }, {}), true);
+  assert.equal(lib.signatureGateRequired({ 'require-signature': '1' }, {}), true);
+  assert.equal(lib.signatureGateRequired({ 'require-signature': 'true' }, {}), true);
+  assert.equal(lib.signatureGateRequired({ 'require-signature': '0' }, {}), false);
+  assert.equal(lib.signatureGateRequired({}, { REQUIRE_SIGNATURE: '1' }), true);
+  assert.equal(lib.signatureGateRequired({}, { REQUIRE_SIGNATURE: 'true' }), true);
+  assert.equal(lib.signatureGateRequired({}, { REQUIRE_SIGNATURE: '0' }), false);
+  assert.equal(lib.signatureGateRequired({}, { REQUIRE_SIGNATURE: '' }), false);
+});
+
+test('signatureGateDecision: 签名有效放行', () => {
+  const d = lib.signatureGateDecision({ ok: true, message: '全部产物签名有效' }, true);
+  assert.equal(d.ok, true);
+  assert.equal(d.level, 'info');
+});
+
+test('signatureGateDecision: 未强制时告警放行，强制时阻断', () => {
+  const gate = { ok: false, message: '未签名: a.exe', unsigned: ['a.exe'], invalid: [] };
+  const loose = lib.signatureGateDecision(gate, false);
+  assert.equal(loose.ok, true);
+  assert.equal(loose.level, 'warn');
+  assert.match(loose.message, /未签名/);
+  const strict = lib.signatureGateDecision(gate, true);
+  assert.equal(strict.ok, false);
+  assert.equal(strict.level, 'error');
+  assert.match(strict.message, /阻断发布/);
+});
