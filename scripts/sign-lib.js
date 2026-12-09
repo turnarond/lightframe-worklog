@@ -243,6 +243,23 @@ function parseSignCliArgs(argv) {
   return { file: file, hash: hash };
 }
 
+// verifyFileSignature 使用的 PowerShell 脚本。
+// 路径经环境变量传入：stdin 在中文路径下存在编码错位。
+// 只判断 $s 是否存在：SignatureStatus.Valid 的枚举值为 0，PowerShell 视为假值。
+function signatureStatusScript() {
+  return [
+    '$p = $env:LW_SIGN_FILE',
+    '$s = Get-AuthenticodeSignature -LiteralPath $p',
+    'if ($s) { $s.Status.ToString() } else { "Unknown" }'
+  ].join('; ');
+}
+
+// 解析 PowerShell 输出：取最后一个非空行。带尾随换行时不能直接 pop()。
+function parseSignatureStatus(stdout) {
+  const lines = String(stdout || '').trim().split(/\r?\n/).filter((line) => line.trim());
+  return (lines.length ? lines[lines.length - 1].trim() : '') || 'Unknown';
+}
+
 module.exports = {
   SIGNPATH_API_BASE,
   isSignableArtifact,
@@ -258,5 +275,7 @@ module.exports = {
   isUnsignedStatus,
   summarizeSignatureGate,
   shouldSignPass,
-  parseSignCliArgs
+  parseSignCliArgs,
+  signatureStatusScript,
+  parseSignatureStatus
 };

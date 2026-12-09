@@ -190,6 +190,21 @@ test('parseSignCliArgs: 标志与文件顺序无关', () => {
   assert.deepEqual(S.parseSignCliArgs([]), { file: null, hash: 'sha256' });
 });
 
+test('signatureStatusScript: 经环境变量传路径，且不把 Valid 枚举当假值', () => {
+  const script = S.signatureStatusScript();
+  assert.match(script, /LW_SIGN_FILE/);
+  assert.doesNotMatch(script, /\[Console\]::In/);
+  assert.match(script, /if \(\$s\)/);
+  assert.doesNotMatch(script, /-and \$s\.Status/);
+});
+
+test('parseSignatureStatus: 取最后一个非空行，容忍尾随换行', () => {
+  assert.equal(S.parseSignatureStatus('Valid\r\n'), 'Valid');
+  assert.equal(S.parseSignatureStatus('warning\r\nNotSigned\r\n'), 'NotSigned');
+  assert.equal(S.parseSignatureStatus(''), 'Unknown');
+  assert.equal(S.parseSignatureStatus(null), 'Unknown');
+});
+
 test('isUnsignedStatus: 区分未签名与签名无效', () => {
   assert.equal(S.isUnsignedStatus('NotSigned'), true);
   assert.equal(S.isUnsignedStatus(''), true);

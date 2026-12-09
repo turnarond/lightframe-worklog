@@ -229,17 +229,12 @@ async function verifyFileSignature(file) {
   if (process.platform !== 'win32') return 'Unknown';
   if (!file || !fs.existsSync(file)) return 'Unknown';
   // 路径经环境变量传入 PowerShell：stdin 在中文路径下存在编码错位，会误判为 Unknown。
-  const script = [
-    '$p = $env:LW_SIGN_FILE',
-    '$s = Get-AuthenticodeSignature -LiteralPath $p',
-    'if ($s) { $s.Status.ToString() } else { "Unknown" }'
-  ].join('; ');
+  const script = lib.signatureStatusScript();
   try {
     const res = await runCommand('powershell', [
       '-NoProfile', '-NonInteractive', '-Command', script
     ], { timeout: 60000, env: { LW_SIGN_FILE: file } });
-    const lines = String(res.stdout || '').trim().split(/\r?\n/).filter((line) => line.trim());
-    return (lines.length ? lines[lines.length - 1].trim() : '') || 'Unknown';
+    return lib.parseSignatureStatus(res.stdout);
   } catch (err) {
     return 'Unknown';
   }
