@@ -264,6 +264,10 @@
           <input type="text" id="set-hotkey" spellcheck="false" aria-label="速记快捷键，如 Ctrl+Shift+Space" />
         </div>
         <div class="set-row">
+          <span class="lbl">打开速记时带入剪贴板</span>
+          <input type="checkbox" class="switch" id="set-capture-clipboard" aria-label="打开速记时带入剪贴板" />
+        </div>
+        <div class="set-row">
           <span class="lbl">挂件位置</span>
           <button class="btn-mini" id="set-reset-pos" type="button">复位到屏幕中心</button>
         </div>
@@ -340,6 +344,16 @@
   <div class="backup-actions">
     <button class="btn-mini" id="data-error-restore" type="button">从备份恢复</button>
     <button class="btn-mini" id="data-error-export" type="button">导出原文件</button>
+  </div>
+</div>
+
+<!-- ===== 命令面板 ===== -->
+<div class="palette" id="palette" hidden>
+  <div class="palette-backdrop" id="palette-backdrop"></div>
+  <div class="palette-card" role="dialog" aria-modal="true" aria-label="命令面板">
+    <input id="palette-input" type="text" placeholder="搜索任务或输入命令…" aria-label="命令" autocomplete="off" />
+    <div id="palette-list" class="palette-list" role="listbox" aria-label="命令候选"></div>
+    <p class="palette-hint">↑↓ 选择 · Enter 执行 · Esc 关闭</p>
   </div>
 </div>
 

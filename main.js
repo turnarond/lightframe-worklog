@@ -138,6 +138,8 @@ function createMainWindow() {
   }
 
   mainWindow.loadFile('index.html');
+  // 应用内不做任何导航（拖入文件也不应替换界面）；外链一律交给 shell
+  mainWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
   mainWindow.setAlwaysOnTop(true);
 
   // 启动一律为普通可交互窗口；显式复位，防止任何历史路径遗留 OS 级鼠标穿透
@@ -205,6 +207,8 @@ function showQuickAdd() {
     }));
 
     quickAddWindow.loadFile('quick-add.html');
+    // 速记窗同样禁止应用内导航
+    quickAddWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
     quickAddWindow.setMenu(null);
 
     quickAddWindow.once('ready-to-show', function () {

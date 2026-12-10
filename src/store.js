@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = {
   serverUrl: '',
   syncPaused: false,
   backup: { enabled: true },
+  capture: { clipboardPrefill: false },
   launchAtLogin: true,
   alwaysOnTop: true,
   closeToTray: true,
@@ -30,7 +31,7 @@ const DEFAULT_SETTINGS = {
   }
 };
 
-const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup'];
+const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture'];
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function clone(value) {

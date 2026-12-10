@@ -46,17 +46,22 @@ test('mergeSettings: widget 字段类型校验与 rect 校验', () => {
   assert.equal(r.widget.rect, null);
 });
 
-test('mergeSettings: 保留合法 sync / backup / weeklyPlans', () => {
+test('mergeSettings: 保留合法 sync / backup / capture / weeklyPlans', () => {
   const r = M.mergeSettings({
     syncCode: 'ABC123', serverUrl: 'https://s', syncPaused: true,
     backup: { enabled: false },
+    capture: { clipboardPrefill: true },
     weeklyPlans: { '2026-W48': 'plan' }
   }, defaults);
   assert.equal(r.syncCode, 'ABC123');
   assert.equal(r.serverUrl, 'https://s');
   assert.equal(r.syncPaused, true);
   assert.equal(r.backup.enabled, false);
+  assert.equal(r.capture.clipboardPrefill, true);
   assert.deepEqual(r.weeklyPlans, { '2026-W48': 'plan' });
+  // 默认关闭；非布尔值回退 false
+  assert.equal(M.mergeSettings({}, defaults).capture.clipboardPrefill, false);
+  assert.equal(M.mergeSettings({ capture: { clipboardPrefill: 'yes' } }, defaults).capture.clipboardPrefill, false);
 });
 
 test('mergeSettings: weeklyPlans 为数组时回退空对象', () => {

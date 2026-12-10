@@ -11,6 +11,8 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
 import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
 import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
 import { parseQuickInput } from './quickParse.mjs';
+import { appendPathsToDetails } from './captureInput.mjs';
+import { buildCommands, rankCommands } from './commandPalette.mjs';
 
 (function () {
   'use strict';
@@ -80,6 +82,10 @@ import { parseQuickInput } from './quickParse.mjs';
     syncState: '',        // configuring | offline | syncing | synced | error
     syncPending: 0,       // 待推送本地改动条数
     conflicts: [],        // 同步冲突快照（conflicts.json）
+    qaAttachments: [],    // 速记条拖入的文件/文件夹路径（提交时写入任务详情）
+    paletteIndex: 0,      // 命令面板当前选中项
+    paletteItems: [],     // 命令面板当前候选
+    paletteReturn: null,  // 命令面板打开前的焦点元素
     tasks: [],
     logs: {},
     today: TM.todayString(),
@@ -293,7 +299,14 @@ import { parseQuickInput } from './quickParse.mjs';
       chip.textContent = text;
       D['qa-parse'].appendChild(chip);
     });
-    D['qa-parse'].hidden = labels.length === 0;
+    (state.qaAttachments || []).forEach(function (filePath) {
+      var chip = document.createElement('span');
+      chip.className = 'qa-chip qa-chip-file';
+      chip.textContent = '📎 ' + String(filePath).split(/[\\/]/).pop();
+      chip.title = filePath;
+      D['qa-parse'].appendChild(chip);
+    });
+    D['qa-parse'].hidden = labels.length === 0 && (state.qaAttachments || []).length === 0;
   }
 
   async function handleAdd(event) {
@@ -317,7 +330,8 @@ import { parseQuickInput } from './quickParse.mjs';
       title: title,
       category: category,
       priority: parsed.priority || state.addPriority,
-      dueDate: due || null
+      dueDate: due || null,
+      details: appendPathsToDetails('', state.qaAttachments)
     });
     if (!task) return;
 
@@ -325,6 +339,7 @@ import { parseQuickInput } from './quickParse.mjs';
     state.settings.lastCategory = category;
 
     titleInput.value = '';
+    state.qaAttachments = [];
     if (D['qa-category']) D['qa-category'].value = category;
     if (D['qa-parse']) { D['qa-parse'].hidden = true; D['qa-parse'].textContent = ''; }
     if (state.settings.widget.expanded) D['qa-date'].value = '';
@@ -1124,6 +1139,9 @@ import { parseQuickInput } from './quickParse.mjs';
     D['set-launch'].checked = !!settings.launchAtLogin;
     D['set-tray'].checked = !!settings.closeToTray;
     D['set-hotkey'].value = settings.hotkey || 'Ctrl+Shift+Space';
+    if (D['set-capture-clipboard']) {
+      D['set-capture-clipboard'].checked = !!(settings.capture && settings.capture.clipboardPrefill);
+    }
     if (D['set-opacity']) {
       D['set-opacity'].value = settings.widget.opacity;
       if (D['set-opacity-val']) D['set-opacity-val'].textContent = Math.round(settings.widget.opacity * 100) + '%';
@@ -1333,6 +1351,71 @@ import { parseQuickInput } from './quickParse.mjs';
     await loadConflicts();
   }
 
+  // ---------- 命令面板（Ctrl+K） ----------
+  function paletteCommands() {
+    return buildCommands({ tasks: state.tasks });
+  }
+
+  function renderPalette() {
+    if (!D['palette-list'] || !D['palette-input']) return;
+    var items = rankCommands(D['palette-input'].value, paletteCommands(), 10);
+    state.paletteItems = items;
+    if (state.paletteIndex >= items.length) state.paletteIndex = Math.max(0, items.length - 1);
+    D['palette-list'].textContent = '';
+    items.forEach(function (cmd, i) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'palette-item' + (i === state.paletteIndex ? ' active' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === state.paletteIndex));
+      var label = document.createElement('span');
+      label.className = 'palette-label';
+      label.textContent = cmd.label;
+      var hint = document.createElement('span');
+      hint.className = 'palette-hint-text';
+      hint.textContent = cmd.hint || '';
+      row.appendChild(label);
+      row.appendChild(hint);
+      row.addEventListener('click', function () { runPalette(cmd); });
+      D['palette-list'].appendChild(row);
+    });
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'set-tip';
+      empty.textContent = '没有匹配的命令';
+      D['palette-list'].appendChild(empty);
+    }
+  }
+
+  function openPalette() {
+    if (!D['palette']) return;
+    state.paletteReturn = document.activeElement;
+    D['palette'].hidden = false;
+    D['palette-input'].value = '';
+    state.paletteIndex = 0;
+    renderPalette();
+    D['palette-input'].focus();
+  }
+
+  function closePalette() {
+    if (!D['palette']) return;
+    D['palette'].hidden = true;
+    var back = state.paletteReturn;
+    state.paletteReturn = null;
+    if (back && typeof back.focus === 'function') back.focus();
+  }
+
+  function runPalette(cmd) {
+    if (!cmd) return;
+    closePalette();
+    var action = cmd.action || {};
+    if (action.type === 'tab') switchTab(action.tab);
+    else if (action.type === 'today') { setViewDay(state.today); switchTab('task'); }
+    else if (action.type === 'settings') openSettings();
+    else if (action.type === 'expand') toggleExpand();
+    else if (action.type === 'task') openEditor(action.id);
+  }
+
   function openSettings() {
     renderSettings();
     D['settings-modal'].hidden = false;
@@ -1510,7 +1593,62 @@ import { parseQuickInput } from './quickParse.mjs';
     }
     if (D['conflict-clear']) D['conflict-clear'].addEventListener('click', clearConflicts);
 
+    if (D['palette-input']) {
+      D['palette-input'].addEventListener('input', function () {
+        state.paletteIndex = 0;
+        renderPalette();
+      });
+      D['palette-input'].addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          state.paletteIndex = Math.min(state.paletteIndex + 1, Math.max(0, state.paletteItems.length - 1));
+          renderPalette();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          state.paletteIndex = Math.max(state.paletteIndex - 1, 0);
+          renderPalette();
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          runPalette(state.paletteItems[state.paletteIndex]);
+        }
+      });
+    }
+    if (D['palette-backdrop']) D['palette-backdrop'].addEventListener('click', closePalette);
+    document.addEventListener('keydown', function (event) {
+      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k') {
+        event.preventDefault();
+        if (D['palette'] && D['palette'].hidden) openPalette();
+        else closePalette();
+      }
+    });
+
     if (D['qa-title']) D['qa-title'].addEventListener('input', renderQuickParse);
+    if (D['quickadd']) {
+      // 只拦截文件拖入：普通文本拖放保留原生行为
+      var hasFiles = function (event) {
+        var dt = event.dataTransfer;
+        return !!(dt && Array.prototype.indexOf.call(dt.types || [], 'Files') >= 0);
+      };
+      document.addEventListener('dragover', function (event) { if (hasFiles(event)) event.preventDefault(); });
+      document.addEventListener('drop', function (event) { if (hasFiles(event)) event.preventDefault(); });
+      D['quickadd'].addEventListener('dragover', function (event) {
+        if (hasFiles(event)) event.preventDefault();
+      });
+      D['quickadd'].addEventListener('drop', function (event) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        var files = event.dataTransfer && event.dataTransfer.files
+          ? Array.prototype.slice.call(event.dataTransfer.files) : [];
+        var paths = files.map(function (file) {
+          return typeof bridge.getPathForFile === 'function' ? bridge.getPathForFile(file) : '';
+        }).filter(Boolean);
+        if (!paths.length) return;
+        var merged = (state.qaAttachments || []).slice();
+        paths.forEach(function (p) { if (merged.indexOf(p) < 0) merged.push(p); });
+        state.qaAttachments = merged;
+        renderQuickParse();
+      });
+    }
 
     D['backup-enabled'].addEventListener('change', async function () {
       state.settings.backup = Object.assign({}, state.settings.backup, {
@@ -1606,6 +1744,21 @@ import { parseQuickInput } from './quickParse.mjs';
     D['set-tray'].addEventListener('change', function () {
       patchSettings({ closeToTray: this.checked });
     });
+    if (D['set-capture-clipboard']) {
+      D['set-capture-clipboard'].addEventListener('change', async function () {
+        var box = this;
+        var previous = !!(state.settings.capture && state.settings.capture.clipboardPrefill);
+        state.settings.capture = Object.assign({ clipboardPrefill: false }, state.settings.capture, {
+          clipboardPrefill: box.checked
+        });
+        var saved = await apiCall('saveSettings', null, state.settings);
+        if (!saved) {
+          box.checked = previous;
+          state.settings.capture.clipboardPrefill = previous;
+          showToast('保存设置失败', 'error');
+        }
+      });
+    }
     if (D['set-opacity']) {
       D['set-opacity'].addEventListener('input', function () {
         var v = parseFloat(this.value);
@@ -1653,10 +1806,12 @@ import { parseQuickInput } from './quickParse.mjs';
       D['check-update'].addEventListener('click', function () { checkForUpdate(); });
     }
 
-    // Esc 关弹窗 / 菜单
+    // Esc 关弹窗 / 菜单 / 命令面板
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      if (D['w-menu'] && !D['w-menu'].hidden) {
+      if (D['palette'] && !D['palette'].hidden) {
+        closePalette();
+      } else if (D['w-menu'] && !D['w-menu'].hidden) {
         D['w-menu'].hidden = true;
         D['w-more'].setAttribute('aria-expanded', 'false');
         D['w-more'].focus();
@@ -1708,7 +1863,8 @@ import { parseQuickInput } from './quickParse.mjs';
       'w-handle', 'w-clock', 'w-expand', 'w-tray', 'w-more', 'w-menu', 'w-quit', 'w-settings',
       'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
       'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
-      'set-launch', 'set-tray', 'set-hotkey', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'set-launch', 'set-tray', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'palette', 'palette-backdrop', 'palette-input', 'palette-list',
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
       'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',

@@ -21,6 +21,8 @@ function normalizeStartupSettings(settings) {
     nextWidget[key] = widget[key];
   });
   next.widget = nextWidget;
+  var capture = src.capture && typeof src.capture === 'object' ? src.capture : {};
+  next.capture = { clipboardPrefill: capture.clipboardPrefill === true };
   return next;
 }
 

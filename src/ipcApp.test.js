@@ -14,7 +14,7 @@ function harness(overrides) {
   const opts = Object.assign({
     ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
     app: app,
-    clipboard: { writeText: (t) => calls.push('copy:' + t) },
+    clipboard: { writeText: (t) => calls.push('copy:' + t), readText: () => '剪贴板内容' },
     autoUpdater: null,
     getDataStatus: () => ({ tasks: 'ok' }),
     getSettings: () => settings,
@@ -28,13 +28,24 @@ function harness(overrides) {
   return { handlers, calls, settings };
 }
 
-test('registerAppIpc: 注册 9 个 handler', () => {
+test('registerAppIpc: 注册 10 个 handler', () => {
   const h = harness().handlers;
   assert.deepEqual(Object.keys(h).sort(), [
-    'app:checkUpdate', 'app:copy', 'app:getVersion', 'app:quit',
+    'app:checkUpdate', 'app:copy', 'app:getVersion', 'app:quit', 'app:readClipboardText',
     'app:refresh', 'app:set-always-on-top', 'app:set-launch-at-login',
     'app:set-hotkey', 'data:status'
   ].sort());
+});
+
+test('app:readClipboardText: 截断超长内容，异常时返回空串', () => {
+  const { handlers } = harness({ clipboard: { writeText() {}, readText: () => 'x'.repeat(30000) } });
+  assert.equal(handlers['app:readClipboardText']().length, 20000);
+  const { handlers: h2 } = harness({
+    clipboard: { writeText() {}, readText: () => { throw new Error('no clipboard'); } }
+  });
+  assert.equal(h2['app:readClipboardText'](), '');
+  const { handlers: h3 } = harness({ clipboard: { writeText() {}, readText: () => 123 } });
+  assert.equal(h3['app:readClipboardText'](), '');
 });
 
 test('data:status 与 app:getVersion', () => {

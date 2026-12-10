@@ -39,6 +39,10 @@ export function mergeSettings(raw, defaults) {
       enabled: source.backup && typeof source.backup.enabled === 'boolean'
         ? source.backup.enabled : true
     },
+    capture: {
+      clipboardPrefill: source.capture && typeof source.capture.clipboardPrefill === 'boolean'
+        ? source.capture.clipboardPrefill : false
+    },
     widget: widget
   };
 }

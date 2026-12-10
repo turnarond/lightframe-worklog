@@ -166,6 +166,7 @@
   <script src="src/taskModel.js"></script>
   <script type="module">
     import { parseQuickInput } from './src/quickParse.mjs';
+    import { splitClipboardText, appendPathsToDetails } from './src/captureInput.mjs';
     (function () {
       'use strict';
 
@@ -177,6 +178,11 @@
 
       let category = (window.DefaultCategories || [])[0] || '未分类';
       let categories = (window.DefaultCategories || []).slice();
+      let prefilledDetails = '';
+      let prefilledTitle = '';
+      let clipboardPrefill = false;
+      let attachments = [];
+      let shownGeneration = 0;
       let busy = false;
 
       function flash(text) {
@@ -205,8 +211,65 @@
           chip.textContent = text;
           parseEl.appendChild(chip);
         });
-        parseEl.hidden = labels.length === 0;
+        attachments.forEach(function (p) {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          chip.textContent = '📎 ' + String(p).split(/[\\/]/).pop();
+          chip.title = p;
+          parseEl.appendChild(chip);
+        });
+        parseEl.hidden = labels.length === 0 && attachments.length === 0;
         return parsed;
+      }
+
+      async function prefillFromClipboard(gen) {
+        if (!clipboardPrefill || input.value || typeof window.api.readClipboardText !== 'function') return;
+        try {
+          const split = splitClipboardText(await window.api.readClipboardText());
+          if (gen !== undefined && gen !== shownGeneration) return; // 读取期间窗口已失焦/重置
+          if (!split.title) return;
+          input.value = split.title;
+          prefilledTitle = split.title;
+          prefilledDetails = split.details;
+        } catch (err) { /* 读不到剪贴板就跳过 */ }
+      }
+
+      // 取消或失焦时清掉草稿，避免不可见的预填详情/附件带入下一条任务
+      function resetDraft(clearTitle) {
+        shownGeneration++;
+        if (clearTitle) input.value = '';
+        prefilledTitle = '';
+        prefilledDetails = '';
+        attachments = [];
+        renderParse();
+      }
+
+      // 窗口是隐藏复用的：每次重新显示都刷新设置与分类，并按需重新预填
+      async function onShown() {
+        const gen = ++shownGeneration;
+        focusInput();
+        let settings = null;
+        try { settings = await window.api.loadSettings(); } catch (err) { settings = null; }
+        if (gen !== shownGeneration) return;
+        if (settings) {
+          if (Array.isArray(settings.categories) && settings.categories.length) categories = settings.categories.slice();
+          if (typeof settings.lastCategory === 'string' && settings.lastCategory.trim()) {
+            category = settings.lastCategory.trim();
+            catChip.textContent = '· ' + category;
+            catChip.title = '分类：' + category + '（沿用上次）';
+          }
+          clipboardPrefill = !!(settings.capture && settings.capture.clipboardPrefill);
+        } else {
+          clipboardPrefill = false; // 读不到设置时按关闭处理，避免用旧值误预填
+        }
+        if (!clipboardPrefill) {
+          prefilledDetails = '';
+          if (prefilledTitle && input.value === prefilledTitle) input.value = '';
+          prefilledTitle = '';
+        }
+        await prefillFromClipboard(gen);
+        if (gen !== shownGeneration) return;
+        renderParse();
       }
 
       async function init() {
@@ -220,11 +283,16 @@
           if (settings && Array.isArray(settings.categories) && settings.categories.length) {
             categories = settings.categories.slice();
           }
+          // 可选：打开速记时带入剪贴板（默认关闭；只取纯文本，不写日志）
+          clipboardPrefill = !!(settings && settings.capture && settings.capture.clipboardPrefill);
         } catch (err) {
           /* 读不到就用默认分类 */
         }
         catChip.textContent = '· ' + category;
         catChip.title = '分类：' + category + '（沿用上次）';
+        const gen = ++shownGeneration;
+        await prefillFromClipboard(gen);
+        if (gen === shownGeneration) renderParse();
         focusInput();
       }
 
@@ -244,7 +312,8 @@
             title: title,
             category: parsed.category || category,
             priority: parsed.priority || priorityEl.value,
-            dueDate: parsed.dueDate || null
+            dueDate: parsed.dueDate || null,
+            details: appendPathsToDetails(prefilledDetails, attachments)
           });
           if (!task) {
             busy = false;
@@ -258,6 +327,9 @@
           input.value = '';
           parseEl.hidden = true;
           parseEl.textContent = '';
+          prefilledTitle = '';
+          prefilledDetails = '';
+          attachments = [];
           busy = false;
           window.api.hideWindow();
         } catch (err) {
@@ -269,6 +341,26 @@
 
       input.addEventListener('input', renderParse);
 
+      // 拖入文件/文件夹：路径写入任务详情（不做索引或文件搜索）
+      // 只拦截 Files，普通文本拖放保留原生行为
+      function hasFiles(e) {
+        const dt = e.dataTransfer;
+        return !!(dt && Array.prototype.indexOf.call(dt.types || [], 'Files') >= 0);
+      }
+      document.addEventListener('dragover', function (e) { if (hasFiles(e)) e.preventDefault(); });
+      document.addEventListener('drop', function (e) {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        const files = e.dataTransfer && e.dataTransfer.files
+          ? Array.prototype.slice.call(e.dataTransfer.files) : [];
+        const paths = files.map(function (f) {
+          try { return window.api.getPathForFile(f); } catch (err) { return ''; }
+        }).filter(Boolean);
+        if (!paths.length) return;
+        paths.forEach(function (p) { if (attachments.indexOf(p) < 0) attachments.push(p); });
+        renderParse();
+      });
+
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.isComposing && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
@@ -279,6 +371,7 @@
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
           e.preventDefault();
+          resetDraft(true);
           window.api.hideWindow();
         } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault();
@@ -293,6 +386,7 @@
           if (document.hasFocus()) return;
           var active = document.activeElement;
           if (active && active.id === 'priority') return;
+          resetDraft(true);
           try { window.api.hideWindow(); } catch (err) { /* 忽略 */ }
         }, 180);
       }
@@ -301,11 +395,8 @@
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
       else init();
 
-      // 再次唤起时重新聚焦并刷新预览
-      window.addEventListener('focus', function () {
-        focusInput();
-        renderParse();
-      });
+      // 再次唤起时重新聚焦、刷新设置并按需重新预填
+      window.addEventListener('focus', onShown);
     })();
   </script>
 </body>

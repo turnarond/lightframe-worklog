@@ -29,3 +29,12 @@ test('启动规整：无历史字段时原样保留设置', function () {
   if (out.widget.blur !== 14 || out.widget.expanded !== true) throw new Error('挂件设置应保留');
   if (out.hotkey !== 'Ctrl+Alt+K') throw new Error('顶层设置应保留');
 });
+
+test('启动规整：capture.clipboardPrefill 强制布尔', function () {
+  const a = normalizeStartupSettings({ capture: { clipboardPrefill: 'true' } });
+  if (a.capture.clipboardPrefill !== false) throw new Error('非布尔值应回退 false');
+  const b = normalizeStartupSettings({ capture: { clipboardPrefill: true } });
+  if (b.capture.clipboardPrefill !== true) throw new Error('true 应保留');
+  const c = normalizeStartupSettings(null);
+  if (c.capture.clipboardPrefill !== false) throw new Error('缺失时应补默认值');
+});

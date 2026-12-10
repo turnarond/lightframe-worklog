@@ -302,6 +302,10 @@ async function main() {
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
     results['速记解析预览可用'] =
       await ev("(function(){var i=document.getElementById('qa-title');var p=document.getElementById('qa-parse');if(!i||!p)return false;i.value='明天 !高';i.dispatchEvent(new Event('input'));var ok=!p.hidden&&p.textContent.indexOf('截止')>=0&&p.textContent.indexOf('优先级')>=0;i.value='';i.dispatchEvent(new Event('input'));return ok;})()");
+    results['捕获增强 API 与设置项可用'] =
+      await ev("typeof window.api.getPathForFile==='function' && typeof window.api.readClipboardText==='function' && !!document.getElementById('set-capture-clipboard')");
+    results['命令面板可开关并搜索'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var p=document.getElementById('palette');if(p.hidden)return false;var i=document.getElementById('palette-input');i.value='日报';i.dispatchEvent(new Event('input'));var n=document.querySelectorAll('#palette-list .palette-item').length;i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return n>0&&p.hidden;})()");
     results['默认透明度归一为 0.9'] =
       await ev("(function(){var m=getComputedStyle(document.body).backgroundColor.match(/rgba?\\([^)]*?,\\s*([\\d.]+)\\)/);return !!m && Math.abs(parseFloat(m[1])-0.9)<0.01;})()");
     results['两窗口均有 CSP 声明'] =
