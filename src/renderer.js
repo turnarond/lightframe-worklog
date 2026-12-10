@@ -10,6 +10,7 @@ import { createWeekly } from './weekly.mjs';
 import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptText } from './backupDisplay.mjs';
 import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
 import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
+import { parseQuickInput } from './quickParse.mjs';
 
 (function () {
   'use strict';
@@ -275,24 +276,47 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
     if (qaDateTrigger) qaDateTrigger._paint();
   }
 
+  var PRIORITY_TEXT = { high: '高', mid: '中', low: '低' };
+
+  // 速记解析预览：只显示显式命中的 token，不改变控件值
+  function renderQuickParse() {
+    if (!D['qa-parse'] || !D['qa-title']) return;
+    var parsed = parseQuickInput(D['qa-title'].value, { categories: state.settings.categories });
+    var labels = [];
+    if (parsed.dueDate) labels.push('截止 ' + parsed.dueDate.slice(5));
+    if (parsed.category) labels.push('分类 ' + parsed.category);
+    if (parsed.priority) labels.push('优先级 ' + (PRIORITY_TEXT[parsed.priority] || parsed.priority));
+    D['qa-parse'].textContent = '';
+    labels.forEach(function (text) {
+      var chip = document.createElement('span');
+      chip.className = 'qa-chip';
+      chip.textContent = text;
+      D['qa-parse'].appendChild(chip);
+    });
+    D['qa-parse'].hidden = labels.length === 0;
+  }
+
   async function handleAdd(event) {
     if (event) event.preventDefault();
     var titleInput = D['qa-title'];
-    var title = titleInput.value.trim();
-    if (!title) {
+    var raw = titleInput.value.trim();
+    if (!raw) {
       showToast('先写点内容吧');
       titleInput.focus();
       return;
     }
 
-    var category = D['qa-category'].value || categoryFallback(state.settings.categories, '未分类');
+    // 本地自然语言 token：#分类、!优先级、日期词。显式 token 覆盖控件值。
+    var parsed = parseQuickInput(raw, { categories: state.settings.categories });
+    var title = parsed.title;
+    var category = parsed.category || D['qa-category'].value || categoryFallback(state.settings.categories, '未分类');
     // 收起态速记默认记在「当前查看的那一天」，避免新任务无截止日而从挂件消失
-    var due = D['qa-date'].value;
+    var due = parsed.dueDate || D['qa-date'].value;
     if (!due && !state.settings.widget.expanded) due = state.viewDay || state.today;
     var task = TM.createTask({
       title: title,
       category: category,
-      priority: state.addPriority,
+      priority: parsed.priority || state.addPriority,
       dueDate: due || null
     });
     if (!task) return;
@@ -301,6 +325,8 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
     state.settings.lastCategory = category;
 
     titleInput.value = '';
+    if (D['qa-category']) D['qa-category'].value = category;
+    if (D['qa-parse']) { D['qa-parse'].hidden = true; D['qa-parse'].textContent = ''; }
     if (state.settings.widget.expanded) D['qa-date'].value = '';
     else syncQuickDate();
     state.addPriority = 'mid';
@@ -1420,10 +1446,36 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
         event.stopPropagation();
         D['w-menu'].hidden = !D['w-menu'].hidden;
         D['w-more'].setAttribute('aria-expanded', String(!D['w-menu'].hidden));
+        if (!D['w-menu'].hidden) {
+          var first = D['w-menu'].querySelector('button');
+          if (first) first.focus();
+        }
       });
       D['w-menu'].addEventListener('click', function () {
         D['w-menu'].hidden = true;
         D['w-more'].setAttribute('aria-expanded', 'false');
+      });
+      // 菜单键盘语义：上下/Home/End 在菜单项间移动，Tab 离开即关闭
+      D['w-menu'].addEventListener('keydown', function (event) {
+        var items = Array.prototype.slice.call(D['w-menu'].querySelectorAll('[role="menuitem"], button'));
+        if (!items.length) return;
+        var idx = items.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          items[(idx + 1) % items.length].focus();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          items[(idx - 1 + items.length) % items.length].focus();
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          items[0].focus();
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          items[items.length - 1].focus();
+        } else if (event.key === 'Tab') {
+          D['w-menu'].hidden = true;
+          D['w-more'].setAttribute('aria-expanded', 'false');
+        }
       });
       document.addEventListener('click', function (event) {
         if (D['w-menu'].hidden) return;
@@ -1457,6 +1509,8 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
       });
     }
     if (D['conflict-clear']) D['conflict-clear'].addEventListener('click', clearConflicts);
+
+    if (D['qa-title']) D['qa-title'].addEventListener('input', renderQuickParse);
 
     D['backup-enabled'].addEventListener('change', async function () {
       state.settings.backup = Object.assign({}, state.settings.backup, {
@@ -1599,10 +1653,14 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
       D['check-update'].addEventListener('click', function () { checkForUpdate(); });
     }
 
-    // Esc 关弹窗
+    // Esc 关弹窗 / 菜单
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      if (!D['task-editor'].hidden) {
+      if (D['w-menu'] && !D['w-menu'].hidden) {
+        D['w-menu'].hidden = true;
+        D['w-more'].setAttribute('aria-expanded', 'false');
+        D['w-more'].focus();
+      } else if (!D['task-editor'].hidden) {
         closeEditor();
       } else if (!D['settings-modal'].hidden) {
         closeSettings();
@@ -1634,7 +1692,7 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
   function cacheDom() {
     [
       'view-task', 'view-daily', 'view-weekly', 'app-main',
-      'quickadd', 'qa-title', 'qa-category', 'qa-date', 'qa-priority',
+      'quickadd', 'qa-title', 'qa-category', 'qa-date', 'qa-priority', 'qa-parse',
       'filter-bar', 'filter-text', 'filter-clear',
       'task-groups',
       'daily-prev', 'daily-next', 'daily-today', 'daily-label',
@@ -1652,8 +1710,7 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
       'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
       'set-launch', 'set-tray', 'set-hotkey', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
       'app-version', 'check-update',
-      'sync-block', 'sync-server', 'sync-code', 'sync-status',
-      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
+      'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
       'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',
       'conflict-block', 'conflict-status', 'conflict-list', 'conflict-clear',
       'backup-block', 'backup-enabled', 'backup-status', 'backup-create', 'backup-import',

@@ -24,10 +24,10 @@
   <button class="w-btn" id="w-expand" type="button" title="展开 / 收起面板" aria-pressed="false" aria-label="展开或收起面板"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 6.5h10" stroke="currentColor" stroke-width="1.6"/></svg></button>
   <button class="w-btn" id="w-tray" type="button" title="隐藏到托盘" aria-label="隐藏到托盘">—</button>
   <div class="w-more-wrap">
-    <button class="w-btn" id="w-more" type="button" title="更多" aria-label="更多" aria-haspopup="true" aria-expanded="false">⋯</button>
-    <div class="w-menu" id="w-menu" hidden>
-      <button id="w-settings" type="button">设置</button>
-      <button id="w-quit" type="button">退出应用</button>
+    <button class="w-btn" id="w-more" type="button" title="更多" aria-label="更多" aria-haspopup="true" aria-controls="w-menu" aria-expanded="false">⋯</button>
+    <div class="w-menu" id="w-menu" role="menu" aria-label="更多操作" hidden>
+      <button id="w-settings" type="button" role="menuitem">设置</button>
+      <button id="w-quit" type="button" role="menuitem">退出应用</button>
     </div>
   </div>
 </div>
@@ -37,9 +37,10 @@
   <form class="quickadd" id="quickadd" autocomplete="off">
     <label class="qa-label" for="qa-title">✎ 随手记一笔</label>
     <div class="qa-row">
-      <input class="qa-input" id="qa-title" type="text" maxlength="160" placeholder="今天要记得…" />
+      <input class="qa-input" id="qa-title" type="text" maxlength="160" placeholder="今天要记得…（可写 明天 / #分类 / !高）" />
       <button class="btn-add" type="submit">记下</button>
     </div>
+    <div class="qa-parse" id="qa-parse" aria-live="polite" hidden></div>
     <div class="qa-controls">
       <select id="qa-category" class="sel" aria-label="分类"></select>
       <input id="qa-date" class="date-input" type="date" aria-label="截止日期" />
@@ -225,6 +226,21 @@
     <div class="modal-body">
 
       <section class="set-block">
+        <h3>外观</h3>
+        <div class="set-row">
+          <span class="lbl">面板透明度</span>
+          <input type="range" id="set-opacity" min="0.2" max="1" step="0.05" aria-label="面板透明度（越小越透）" />
+          <span class="val" id="set-opacity-val">90%</span>
+        </div>
+        <div class="set-row">
+          <span class="lbl">界面字号</span>
+          <input type="range" id="set-scale" min="0.85" max="1.4" step="0.05" aria-label="界面字号缩放" />
+          <span class="val" id="set-scale-val">100%</span>
+        </div>
+        <p class="set-tip">越小越透明、越像桌面背景；默认 90% 保持普通应用的不透明观感。</p>
+      </section>
+
+      <section class="set-block">
         <h3>分类管理</h3>
         <div class="chips" id="cat-chips"></div>
         <div class="cat-add">
@@ -252,21 +268,6 @@
           <button class="btn-mini" id="set-reset-pos" type="button">复位到屏幕中心</button>
         </div>
         <p class="set-tip">改完按回车生效；若组合键无效或被占用，会自动退回 Ctrl+Shift+Space。</p>
-      </section>
-
-      <section class="set-block">
-        <h3>外观</h3>
-        <div class="set-row">
-          <span class="lbl">面板透明度</span>
-          <input type="range" id="set-opacity" min="0.2" max="1" step="0.05" aria-label="面板透明度（越小越透）" />
-          <span class="val" id="set-opacity-val">90%</span>
-        </div>
-        <div class="set-row">
-          <span class="lbl">界面字号</span>
-          <input type="range" id="set-scale" min="0.85" max="1.4" step="0.05" aria-label="界面字号缩放" />
-          <span class="val" id="set-scale-val">100%</span>
-        </div>
-        <p class="set-tip">越小越透明、越像桌面背景；默认 90% 保持普通应用的不透明观感。</p>
       </section>
 
       <section class="set-block" id="sync-block">

@@ -300,6 +300,8 @@ async function main() {
       await ev("(async function(){var n=document.getElementById('conflict-list');if(!n||!document.getElementById('conflict-clear'))return false;if(typeof window.api.listConflicts!=='function')return false;var items=await window.api.listConflicts();return Array.isArray(items);})()");
     results['同步码模块在渲染进程可用'] =
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
+    results['速记解析预览可用'] =
+      await ev("(function(){var i=document.getElementById('qa-title');var p=document.getElementById('qa-parse');if(!i||!p)return false;i.value='明天 !高';i.dispatchEvent(new Event('input'));var ok=!p.hidden&&p.textContent.indexOf('截止')>=0&&p.textContent.indexOf('优先级')>=0;i.value='';i.dispatchEvent(new Event('input'));return ok;})()");
     results['默认透明度归一为 0.9'] =
       await ev("(function(){var m=getComputedStyle(document.body).backgroundColor.match(/rgba?\\([^)]*?,\\s*([\\d.]+)\\)/);return !!m && Math.abs(parseFloat(m[1])-0.9)<0.01;})()");
     results['两窗口均有 CSP 声明'] =

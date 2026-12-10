@@ -271,3 +271,15 @@
 
 /* 旧「任务 Tab 月历」样式已随功能移除（现仅保留挂件主区月历 .w-*） */
 
+/* 速记解析预览 */
+.qa-parse { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.qa-parse[hidden] { display: none; }
+.qa-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-size: 0.7857rem;
+  font-weight: 600;
+}
+
