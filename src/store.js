@@ -6,6 +6,7 @@ const fsp = fs.promises;
 const path = require('node:path');
 const TaskModel = require('./taskModel.js');
 const DEFAULT_CATEGORIES = require('./defaultCategories.js');
+const ConflictStore = require('./conflictStore.mjs');
 
 const DEFAULT_SETTINGS = {
   categories: DEFAULT_CATEGORIES.slice(),
@@ -230,11 +231,27 @@ function createSyncMetaStore(filePath, options) {
   };
 }
 
+// 冲突快照独立落盘：不参与同步，也不挂 beforeWrite（不进自动备份）。
+function createConflictStore(filePath, options) {
+  const beforeWrite = withHook(options);
+  return {
+    async load() {
+      const r = await readJsonWithStatus(filePath);
+      return ConflictStore.normalizeConflictFile(r.data, Date.now());
+    },
+    async save(data) {
+      await beforeWrite();
+      await writeJson(filePath, ConflictStore.normalizeConflictFile(data, Date.now()));
+    }
+  };
+}
+
 module.exports = {
   DEFAULT_SETTINGS: DEFAULT_SETTINGS,
   defaultSyncMeta: defaultSyncMeta,
   createTaskStore: createTaskStore,
   createLogStore: createLogStore,
   createSettingsStore: createSettingsStore,
-  createSyncMetaStore: createSyncMetaStore
+  createSyncMetaStore: createSyncMetaStore,
+  createConflictStore: createConflictStore
 };

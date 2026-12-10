@@ -4,7 +4,7 @@ export function registerBackupIpc({
   normalizeSettings, defaultSettings, getDataStatus,
   getSettings, setSettings, getTasks, setTasks, getLogs, setLogs,
   getDataBusy, setDataBusy, applyAllSettings, sendToMain,
-  dialog, shell, fsp, path, getUserData, now
+  dialog, shell, fsp, path, getUserData, now, onDataReplaced
 }) {
   const clock = now || (() => Date.now());
 
@@ -21,6 +21,10 @@ export function registerBackupIpc({
     status.settings = await stores.settings.loadWithStatus();
     setTasks(status.tasks.data);
     setLogs(status.logs.data);
+    // 数据集已被整份替换：旧冲突快照指向旧数据，必须清掉，防止误恢复
+    if (onDataReplaced) {
+      try { await onDataReplaced(); } catch (e) { console.warn('[backup] 清理冲突记录失败：', e && e.message); }
+    }
     sendToMain('refresh');
     sendToMain('data:status', status);
     sendToMain('sync:status', { state: 'paused' });

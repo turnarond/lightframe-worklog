@@ -202,7 +202,7 @@ class SyncEngine {
           // 服务端较新版本覆盖/删除了我方未确认改动 → 视为冲突
           if (!after || conflictFieldsDiffer(type, p, after)) {
             try {
-              this.onConflict({ type: type, key: k, title: conflictTitle(type, p) });
+              this.onConflict({ type: type, key: k, title: conflictTitle(type, p), local: p, remote: after || null });
             } catch (e) { /* 忽略回调异常，不阻断同步主流程 */ }
           }
         }

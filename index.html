@@ -280,6 +280,12 @@
           <input type="text" id="sync-code" class="text-input sync-code" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="同步码" />
         </div>
         <p id="sync-status" class="set-tip">未配置同步</p>
+        <div class="sync-health" id="sync-health">
+          <span class="k">状态</span><span class="v" id="sync-health-state">未配置</span>
+          <span class="k">上次同步</span><span class="v" id="sync-health-last">—</span>
+          <span class="k">待推送</span><span class="v" id="sync-health-pending">0 条</span>
+          <span class="k">最近错误</span><span class="v" id="sync-health-error">—</span>
+        </div>
         <div class="acc-actions">
           <button class="btn-mini primary" id="sync-apply" type="button">启用同步</button>
           <button class="btn-mini" id="sync-generate" type="button">生成新码</button>
@@ -289,6 +295,16 @@
           <button class="btn-mini danger" id="sync-clear" type="button" hidden>退出同步</button>
         </div>
         <p class="set-tip">填入同一同步码的设备共享任务 / 日报 / 偏好。请自行保存同步码：丢失后无法取回云端数据，换码等于换空间。</p>
+      </section>
+
+      <section class="set-block" id="conflict-block">
+        <h3>同步冲突</h3>
+        <p id="conflict-status" class="set-tip">暂无冲突</p>
+        <div id="conflict-list" class="conflict-list"></div>
+        <div class="acc-actions">
+          <button class="btn-mini" id="conflict-clear" type="button">清空冲突记录</button>
+        </div>
+        <p class="set-tip">冲突表示某条本地改动被另一台设备的较新版本覆盖。恢复会把本地版本重新写回并参与同步；忽略只删除记录。</p>
       </section>
 
       <section class="set-block" id="backup-block">
