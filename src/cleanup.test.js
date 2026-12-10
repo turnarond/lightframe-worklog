@@ -82,3 +82,10 @@ test('规划文档已同步当前形态', function () {
   if (doc.indexOf('实施记录') < 0) throw new Error('文档缺少实施记录章节');
   if (doc.indexOf('单一日期状态') < 0) throw new Error('文档缺少双日期合并记录');
 });
+
+test('速记小窗接入本地解析预览', function () {
+  const html = read('quick-add.html');
+  if (html.indexOf('parseQuickInput') < 0) throw new Error('速记窗应使用本地解析');
+  if (html.indexOf('id="parse"') < 0) throw new Error('速记窗应有解析预览');
+  if (html.indexOf('type="module"') < 0) throw new Error('速记窗脚本应为 module（ESM 导入）');
+});

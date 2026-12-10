@@ -8,20 +8,26 @@ test('buildTrayTemplate: 菜单项顺序与点击回调', () => {
   const template = T.buildTrayTemplate({
     onShow: () => calls.push('show'),
     onOpenTab: (tab) => calls.push('tab:' + tab),
-    onQuit: () => calls.push('quit')
+    onQuit: () => calls.push('quit'),
+    onQuickAdd: () => calls.push('quick')
   });
-  assert.equal(template.length, 5);
-  assert.equal(template[0].label, '显示主窗口');
-  assert.equal(template[1].label, '今天日报');
-  assert.equal(template[2].label, '本周周报');
-  assert.equal(template[3].type, 'separator');
-  assert.equal(template[4].label, '退出');
+  assert.equal(template.length, 8);
+  assert.equal(template[0].label, '快速记一条');
+  assert.equal(template[1].label, '显示主窗口');
+  assert.equal(template[2].type, 'separator');
+  assert.equal(template[3].label, '今日任务');
+  assert.equal(template[4].label, '今天日报');
+  assert.equal(template[5].label, '本周周报');
+  assert.equal(template[6].type, 'separator');
+  assert.equal(template[7].label, '退出');
 
   template[0].click();
   template[1].click();
-  template[2].click();
+  template[3].click();
   template[4].click();
-  assert.deepEqual(calls, ['show', 'tab:daily', 'tab:weekly', 'quit']);
+  template[5].click();
+  template[7].click();
+  assert.deepEqual(calls, ['quick', 'show', 'tab:task', 'tab:daily', 'tab:weekly', 'quit']);
 });
 
 test('createTray: click 在窗口可见时 focus，否则显示', () => {

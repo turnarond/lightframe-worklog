@@ -231,7 +231,8 @@ function makeTrayMenu() {
   return Menu.buildFromTemplate(buildTrayTemplate({
     onShow: showMainWindow,
     onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
-    onQuit: () => { app.isQuitting = true; app.quit(); }
+    onQuit: () => { app.isQuitting = true; app.quit(); },
+    onQuickAdd: showQuickAdd
   }));
 }
 
