@@ -126,3 +126,69 @@ test('copyDaily: 生成摘要并复制', async () => {
   assert.match(h.copies[0].t, /AI 摘要/);
   assert.equal(h.copies[0].ok, '已复制日报');
 });
+
+test('saveInlineProgress: 保留 issues/plan 并记录 daily-close', async () => {
+  const events = [];
+  const h = harness({ markUsage: (type) => events.push(type) });
+  h.state.today = '2026-12-12';
+  h.state.dailyDate = '2026-12-12';
+  h.state.logs['2026-12-12'] = { progress: '', issues: '风险', plan: '计划' };
+  const ok = await h.mod.saveInlineProgress('今天完成 3 件');
+  assert.equal(ok, true);
+  assert.equal(h.writes[0].v['2026-12-12'].progress, '今天完成 3 件');
+  assert.equal(h.writes[0].v['2026-12-12'].issues, '风险');
+  assert.equal(h.writes[0].v['2026-12-12'].plan, '计划');
+  assert.deepEqual(events, ['daily-close']);
+});
+
+test('saveInlineProgress: 空文本不写盘，失败不标记收口', async () => {
+  const events = [];
+  const h = harness({ markUsage: (type) => events.push(type) });
+  h.state.today = '2026-12-12';
+  assert.equal(await h.mod.saveInlineProgress('   '), false);
+  assert.equal(h.writes.length, 0);
+
+  const failed = harness({ writeApi: async () => false, markUsage: (type) => events.push(type) });
+  failed.state.today = '2026-12-12';
+  assert.equal(await failed.mod.saveInlineProgress('今天完成'), false);
+  assert.deepEqual(events, []);
+});
+
+test('flushDailySave: 今日三栏落盘后记录一次 daily-close 并回传 onSaved', async () => {
+  const events = [];
+  const saved = [];
+  const h = harness({ markUsage: (type) => events.push(type), onSaved: (entry) => saved.push(entry) });
+  h.state.today = '2026-12-07';
+  h.mod.scheduleDailySave();
+  h.nodes['daily-progress'].value = '进展';
+  await h.mod.flushDailySave();
+  await h.mod.flushDailySave();
+  assert.equal(h.writes.length, 1);
+  assert.deepEqual(events, ['daily-close']);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].progress, '进展');
+
+  const other = [];
+  const past = harness({ markUsage: (type) => other.push(type) });
+  past.state.today = '2026-12-08';
+  past.mod.scheduleDailySave();
+  past.nodes['daily-progress'].value = '补记';
+  await past.mod.flushDailySave();
+  assert.deepEqual(other, [], '非今日日报不计收口');
+});
+
+test('saveInlineProgress: 写盘成功回调 onSaved，失败不回调', async () => {
+  const saved = [];
+  const h = harness({ onSaved: (entry) => saved.push(entry) });
+  h.state.today = '2026-12-07';
+  assert.equal(await h.mod.saveInlineProgress('今日进展'), true);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].date, '2026-12-07');
+  assert.equal(saved[0].progress, '今日进展');
+
+  const failed = [];
+  const bad = harness({ writeApi: async () => false, onSaved: (entry) => failed.push(entry) });
+  bad.state.today = '2026-12-07';
+  assert.equal(await bad.mod.saveInlineProgress('今日进展'), false);
+  assert.equal(failed.length, 0);
+});
