@@ -17,14 +17,18 @@ export function createReminders({ isReady, getSettings, getTasks, getLogs, notif
         kind: decision.kind,
         status: status,
         onSnooze: function (minutes) {
-          last.snoozeUntil = new Date(current.getTime() + Number(minutes || 30) * 60000).toISOString();
+          let m = Number(minutes);
+          if (!Number.isFinite(m)) m = 30;
+          m = Math.min(120, Math.max(1, Math.round(m)));
+          last.snoozeUntil = new Date(current.getTime() + m * 60000).toISOString();
           if (markUsage) markUsage('nudge-snooze');
           persistSettings();
         }
       });
       if (!sent) return;
       last.nudgeDate = today;
-      last.nudgeCount = (Number(last.nudgeCount) || 0) + 1;
+      last.snoozeUntil = '';
+      last.nudgeCount = decision.kind === 'primary' ? 1 : (Number(last.nudgeCount) || 0) + 1;
       if (markUsage) markUsage('nudge-sent');
       persistSettings();
     }
