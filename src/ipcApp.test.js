@@ -110,3 +110,16 @@ test('app:refresh: 通知主窗口刷新', () => {
   assert.equal(handlers['app:refresh'](), true);
   assert.ok(calls.includes('send:refresh'));
 });
+
+test('registerEngagementIpc 白名单与摘要', async () => {
+  const handlers = {};
+  const { registerEngagementIpc } = require('../main/ipc-engagement.mjs');
+  registerEngagementIpc({
+    ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
+    markUsage: async (type) => type === 'capture',
+    getUsageSummary: () => ({ last7: { activeDays: 1 } })
+  });
+  assert.equal(await handlers['usage:mark'](null, 'capture'), true);
+  assert.equal(await handlers['usage:mark'](null, 'unknown'), false);
+  assert.deepEqual(await handlers['usage:summary'](), { last7: { activeDays: 1 } });
+});

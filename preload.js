@@ -34,6 +34,10 @@ contextBridge.exposeInMainWorld('api', {
   getDataStatus: function () { return ipcRenderer.invoke('data:status'); },
   resumeSync: function () { return ipcRenderer.invoke('sync:resume'); },
 
+  // 回访使用度（仅本地计数）
+  markUsage: function (type) { return ipcRenderer.invoke('usage:mark', type); },
+  getUsageSummary: function () { return ipcRenderer.invoke('usage:summary'); },
+
   // 多设备同步（同步码）
   syncApply: function (payload) { return ipcRenderer.invoke('sync:apply', payload); },
   syncClear: function () { return ipcRenderer.invoke('sync:clear'); },

@@ -2,7 +2,7 @@
 export function registerDataIpc({
   ipcMain, assertWritable, getTasks, setTasks, getLogs, setLogs,
   getSettings, setSettings, saveTasks, saveLogs,
-  persistSettingsStrict, applyAllSettings, getSyncBridge
+  persistSettingsStrict, applyAllSettings, getSyncBridge, onDataChanged
 }) {
   ipcMain.handle('tasks:load', function () {
     return getTasks();
@@ -15,6 +15,7 @@ export function registerDataIpc({
     await saveTasks(list);
     const bridge = getSyncBridge();
     if (bridge) bridge.markDirty('tasks');
+    if (onDataChanged) onDataChanged();
     return true;
   });
 
@@ -29,6 +30,7 @@ export function registerDataIpc({
     await saveLogs(next);
     const bridge = getSyncBridge();
     if (bridge) bridge.markDirty('daily_logs');
+    if (onDataChanged) onDataChanged();
     return true;
   });
 
