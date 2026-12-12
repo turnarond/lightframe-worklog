@@ -303,7 +303,8 @@ function createUsageStore(filePath) {
 }
 
 // 冲突快照独立落盘：不参与同步，也不挂 beforeWrite（不进自动备份）。
-function createConflictStore(filePath, options) {  const beforeWrite = withHook(options);
+function createConflictStore(filePath, options) {
+  const beforeWrite = withHook(options);
   return {
     async load() {
       const r = await readJsonWithStatus(filePath);
