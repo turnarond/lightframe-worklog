@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('api', {
   // 回访使用度（仅本地计数）
   markUsage: function (type) { return ipcRenderer.invoke('usage:mark', type); },
   getUsageSummary: function () { return ipcRenderer.invoke('usage:summary'); },
+  dismissInlineNudge: function (date) { return ipcRenderer.invoke('engagement:dismiss-inline', date); },
 
   // 多设备同步（同步码）
   syncApply: function (payload) { return ipcRenderer.invoke('sync:apply', payload); },

@@ -162,11 +162,12 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
 
   // 使用度计数只是统计，不阻塞主流程；失败静默丢弃，不产生 console.error
   function markUsage(type) {
-    if (typeof bridge.markUsage !== 'function') return;
+    if (typeof bridge.markUsage !== 'function') return Promise.resolve();
     try {
       var result = bridge.markUsage(type);
-      if (result && typeof result.catch === 'function') result.catch(function () {});
-    } catch (e) { /* 忽略 */ }
+      if (result && typeof result.then === 'function') return result.catch(function () {});
+      return Promise.resolve();
+    } catch (e) { return Promise.resolve(); }
   }
 
   /* ============ 设置读写 ============ */
@@ -368,7 +369,7 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     await persistSettings();
     if (saved) {
       showToast('已记下');
-      markUsage('capture');
+      markUsage('capture').then(refreshUsageSummaryIfOpen);
     }
     titleInput.focus();
   }
@@ -523,16 +524,19 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     var index = findIndex(id);
     if (index < 0) return;
     var task = state.tasks[index];
+    var completing = !task.done;
     // 完成时写入 completedOn（日报按它统计），不是 dueDate
     state.tasks[index] = task.done
       ? TM.uncompleteTask(task)
       : TM.completeTask(task, state.today);
-    if (!task.done) markUsage('completion');
     renderTasks();
     renderWidget();
     if (state.tab === 'daily') renderDailySummary();
     if (state.tab === 'weekly') renderWeekly();
-    writeApi('saveTasks', state.tasks);
+    writeApi('saveTasks', state.tasks).then(function (saved) {
+      if (!saved || !completing) return;
+      markUsage('completion').then(refreshUsageSummaryIfOpen);
+    });
   }
 
   function updateTask(id, patch) {
@@ -1051,11 +1055,18 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
   }
 
   function dismissDailyNudge() {
+    var date = state.today;
+    // 只改本地这一个去重字段用于立即隐藏；落盘走独立 IPC，避免拿旧 settings 覆盖主进程状态
     state.settings.lastReminded = Object.assign({}, state.settings.lastReminded, {
-      inlineDismissedDate: state.today
+      inlineDismissedDate: date
     });
-    persistSettings();
     renderDailyNudge();
+    if (typeof bridge.dismissInlineNudge === 'function') {
+      try {
+        var result = bridge.dismissInlineNudge(date);
+        if (result && typeof result.catch === 'function') result.catch(function () {});
+      } catch (e) { /* 忽略 */ }
+    }
   }
 
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
@@ -1182,6 +1193,10 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     if (corrupt.length) {
       D['data-error-text'].textContent = corruptText(corrupt);
     }
+  }
+
+  function refreshUsageSummaryIfOpen() {
+    if (D['settings-modal'] && !D['settings-modal'].hidden) renderUsageSummary();
   }
 
   async function renderUsageSummary() {

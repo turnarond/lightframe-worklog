@@ -123,3 +123,28 @@ test('registerEngagementIpc 白名单与摘要', async () => {
   assert.equal(await handlers['usage:mark'](null, 'unknown'), false);
   assert.deepEqual(await handlers['usage:summary'](), { last7: { activeDays: 1 } });
 });
+
+test('engagement:dismiss-inline: 校验日期并保留其余回访字段', async () => {
+  const handlers = {};
+  const settings = { lastReminded: { nudgeCount: 2, snoozeUntil: '2026-12-13T10:30:00.000Z' } };
+  let persisted = 0;
+  const { registerEngagementIpc } = require('../main/ipc-engagement.mjs');
+  registerEngagementIpc({
+    ipcMain: { handle: (name, fn) => { handlers[name] = fn; } },
+    markUsage: async () => true,
+    getUsageSummary: () => ({}),
+    getSettings: () => settings,
+    persistSettings: async () => { persisted += 1; }
+  });
+
+  assert.equal(await handlers['engagement:dismiss-inline'](null, '2026-12-13'), true);
+  assert.equal(settings.lastReminded.inlineDismissedDate, '2026-12-13');
+  assert.equal(settings.lastReminded.nudgeCount, 2);
+  assert.equal(settings.lastReminded.snoozeUntil, '2026-12-13T10:30:00.000Z');
+  assert.equal(persisted, 1);
+
+  for (const bad of ['2026-12-13x', '2026/12/13', '', null, undefined, 20261213]) {
+    assert.equal(await handlers['engagement:dismiss-inline'](null, bad), false);
+  }
+  assert.equal(persisted, 1);
+});

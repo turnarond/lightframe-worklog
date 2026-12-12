@@ -468,11 +468,13 @@ function registerIpc() {
     onDataChanged: refreshTrayStatus
   });
 
-  // 使用度 IPC（usage:*）见 main/ipc-engagement.mjs
+  // 使用度 IPC（usage:*）与收起态日终条去重见 main/ipc-engagement.mjs
   registerEngagementIpc({
     ipcMain: ipcMain,
     markUsage: markUsage,
-    getUsageSummary: getUsageSummary
+    getUsageSummary: getUsageSummary,
+    getSettings: () => settings,
+    persistSettings: persistSettingsStrict
   });
 
   // 同步类 IPC（sync:*）见 main/ipc-sync.mjs
