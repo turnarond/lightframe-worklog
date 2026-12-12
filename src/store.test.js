@@ -306,3 +306,36 @@ test('Conflict store: 持久化往返、损坏降级为空、上限 50 条', asy
   writeRaw(file, '{broken json');
   assert.deepEqual((await store.load()).items, []);
 });
+
+// ---------- Task 2: 本地 usage store ----------
+
+test('Usage store: 事件计数、首次打开与损坏重建', async () => {
+  const file = path.join(tmpDir(), 'usage.json');
+  const store = S.createUsageStore(file);
+  const first = new Date(2026, 11, 12, 9, 0);
+  await store.mark('open', first);
+  await store.mark('capture', new Date(2026, 11, 12, 10, 0));
+  await store.mark('completion', new Date(2026, 11, 12, 20, 0));
+  await store.mark('daily-close', new Date(2026, 11, 12, 20, 5));
+  const data = await store.load();
+  assert.equal(data.days['2026-12-12'].captures, 1);
+  assert.equal(data.days['2026-12-12'].completions, 1);
+  assert.ok(data.days['2026-12-12'].firstOpenAt);
+  assert.ok(data.days['2026-12-12'].dailyCloseAt);
+
+  fs.writeFileSync(file, '{broken', 'utf8');
+  const recovered = await store.load();
+  assert.deepEqual(recovered, { version: 1, days: {} });
+});
+
+test('Usage store: 不保存内容字段，且裁剪 400 天', async () => {
+  const file = path.join(tmpDir(), 'usage-prune.json');
+  const store = S.createUsageStore(file);
+  await store.mark('capture', new Date(2025, 0, 1, 10, 0));
+  await store.mark('capture', new Date(2026, 11, 12, 10, 0));
+  const data = await store.load();
+  assert.equal(data.days['2025-01-01'], undefined);
+  assert.deepEqual(Object.keys(data.days['2026-12-12']).sort(), [
+    'captures', 'completions', 'dailyCloseAt', 'firstOpenAt', 'lastActiveAt', 'nudgesSent', 'nudgesSnoozed'
+  ]);
+});

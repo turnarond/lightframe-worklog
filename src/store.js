@@ -34,6 +34,40 @@ const DEFAULT_SETTINGS = {
 const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture'];
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+const USAGE_EVENTS = ['open', 'capture', 'completion', 'daily-close', 'nudge-sent', 'nudge-snooze'];
+const USAGE_VERSION = 1;
+
+function usageDateKey(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function emptyUsage() {
+  return { version: USAGE_VERSION, days: {} };
+}
+
+function normalizeUsage(raw) {
+  if (!raw || typeof raw !== 'object' || raw.version !== USAGE_VERSION || !raw.days || typeof raw.days !== 'object') {
+    return emptyUsage();
+  }
+  const days = {};
+  Object.keys(raw.days).forEach(function (key) {
+    if (!DATE_KEY_RE.test(key)) return;
+    const row = raw.days[key];
+    if (!row || typeof row !== 'object') return;
+    days[key] = {
+      firstOpenAt: typeof row.firstOpenAt === 'string' ? row.firstOpenAt : '',
+      lastActiveAt: typeof row.lastActiveAt === 'string' ? row.lastActiveAt : '',
+      captures: Number(row.captures) || 0,
+      completions: Number(row.completions) || 0,
+      dailyCloseAt: typeof row.dailyCloseAt === 'string' ? row.dailyCloseAt : '',
+      nudgesSent: Number(row.nudgesSent) || 0,
+      nudgesSnoozed: Number(row.nudgesSnoozed) || 0
+    };
+  });
+  return { version: USAGE_VERSION, days: days };
+}
+
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -232,9 +266,44 @@ function createSyncMetaStore(filePath, options) {
   };
 }
 
+function createUsageStore(filePath) {
+  return {
+    async load() {
+      const raw = await readJson(filePath);
+      return normalizeUsage(raw);
+    },
+    async mark(type, at) {
+      if (USAGE_EVENTS.indexOf(type) < 0) return this.load();
+      const data = await this.load();
+      const when = at instanceof Date ? at : new Date(at || Date.now());
+      const dayKey = usageDateKey(when);
+      const row = data.days[dayKey] || {
+        firstOpenAt: '', lastActiveAt: '', captures: 0, completions: 0,
+        dailyCloseAt: '', nudgesSent: 0, nudgesSnoozed: 0
+      };
+      const iso = when.toISOString();
+      if (type === 'open' && !row.firstOpenAt) row.firstOpenAt = iso;
+      row.lastActiveAt = iso;
+      if (type === 'capture') row.captures += 1;
+      if (type === 'completion') row.completions += 1;
+      if (type === 'daily-close') row.dailyCloseAt = iso;
+      if (type === 'nudge-sent') row.nudgesSent += 1;
+      if (type === 'nudge-snooze') row.nudgesSnoozed += 1;
+      data.days[dayKey] = row;
+
+      const cutoff = new Date(when.getFullYear(), when.getMonth(), when.getDate() - 400);
+      const cutoffKey = usageDateKey(cutoff);
+      Object.keys(data.days).forEach(function (key) {
+        if (key < cutoffKey) delete data.days[key];
+      });
+      await writeJson(filePath, data);
+      return data;
+    }
+  };
+}
+
 // 冲突快照独立落盘：不参与同步，也不挂 beforeWrite（不进自动备份）。
-function createConflictStore(filePath, options) {
-  const beforeWrite = withHook(options);
+function createConflictStore(filePath, options) {  const beforeWrite = withHook(options);
   return {
     async load() {
       const r = await readJsonWithStatus(filePath);
@@ -254,5 +323,6 @@ module.exports = {
   createLogStore: createLogStore,
   createSettingsStore: createSettingsStore,
   createSyncMetaStore: createSyncMetaStore,
-  createConflictStore: createConflictStore
+  createConflictStore: createConflictStore,
+  createUsageStore: createUsageStore
 };
