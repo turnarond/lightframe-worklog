@@ -267,37 +267,50 @@ function createSyncMetaStore(filePath, options) {
 }
 
 function createUsageStore(filePath) {
-  return {
-    async load() {
-      const raw = await readJson(filePath);
-      return normalizeUsage(raw);
-    },
-    async mark(type, at) {
-      if (USAGE_EVENTS.indexOf(type) < 0) return this.load();
-      const data = await this.load();
-      const when = at instanceof Date ? at : new Date(at || Date.now());
-      const dayKey = usageDateKey(when);
-      const row = data.days[dayKey] || {
-        firstOpenAt: '', lastActiveAt: '', captures: 0, completions: 0,
-        dailyCloseAt: '', nudgesSent: 0, nudgesSnoozed: 0
-      };
-      const iso = when.toISOString();
-      if (type === 'open' && !row.firstOpenAt) row.firstOpenAt = iso;
-      row.lastActiveAt = iso;
-      if (type === 'capture') row.captures += 1;
-      if (type === 'completion') row.completions += 1;
-      if (type === 'daily-close') row.dailyCloseAt = iso;
-      if (type === 'nudge-sent') row.nudgesSent += 1;
-      if (type === 'nudge-snooze') row.nudgesSnoozed += 1;
-      data.days[dayKey] = row;
+  let queue = Promise.resolve();
 
-      const cutoff = new Date(when.getFullYear(), when.getMonth(), when.getDate() - 400);
-      const cutoffKey = usageDateKey(cutoff);
-      Object.keys(data.days).forEach(function (key) {
-        if (key < cutoffKey) delete data.days[key];
+  async function load() {
+    const raw = await readJson(filePath);
+    return normalizeUsage(raw);
+  }
+
+  async function markNow(type, at) {
+    if (USAGE_EVENTS.indexOf(type) < 0) return load();
+    const data = await load();
+    const when = at instanceof Date ? at : new Date(at || Date.now());
+    const dayKey = usageDateKey(when);
+    const row = data.days[dayKey] || {
+      firstOpenAt: '', lastActiveAt: '', captures: 0, completions: 0,
+      dailyCloseAt: '', nudgesSent: 0, nudgesSnoozed: 0
+    };
+    const iso = when.toISOString();
+    if (type === 'open' && !row.firstOpenAt) row.firstOpenAt = iso;
+    row.lastActiveAt = iso;
+    if (type === 'capture') row.captures += 1;
+    if (type === 'completion') row.completions += 1;
+    if (type === 'daily-close') row.dailyCloseAt = iso;
+    if (type === 'nudge-sent') row.nudgesSent += 1;
+    if (type === 'nudge-snooze') row.nudgesSnoozed += 1;
+    data.days[dayKey] = row;
+
+    // 最近 400 天（含当天）：裁剪早于锚点前 399 天的日期
+    const cutoff = new Date(when.getFullYear(), when.getMonth(), when.getDate() - 399);
+    const cutoffKey = usageDateKey(cutoff);
+    Object.keys(data.days).forEach(function (key) {
+      if (key < cutoffKey) delete data.days[key];
+    });
+    await writeJson(filePath, data);
+    return data;
+  }
+
+  return {
+    load: load,
+    mark(type, at) {
+      const run = queue.then(function () {
+        return markNow(type, at);
       });
-      await writeJson(filePath, data);
-      return data;
+      queue = run.catch(function () {});
+      return run;
     }
   };
 }

@@ -15,6 +15,17 @@ function writeRaw(file, text) {
   fs.writeFileSync(file, text, 'utf8');
 }
 
+function ymd(date) {
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+}
+
+function usageRow(over) {
+  return Object.assign({
+    firstOpenAt: '', lastActiveAt: '', captures: 0, completions: 0,
+    dailyCloseAt: '', nudgesSent: 0, nudgesSnoozed: 0
+  }, over);
+}
+
 test('DEFAULT_SETTINGS: 与 SPEC §3 一致', () => {
   assert.deepEqual(S.DEFAULT_SETTINGS.categories, ['工作', '会议', '其他']);
   assert.equal(S.DEFAULT_SETTINGS.lastCategory, '工作');
@@ -338,4 +349,86 @@ test('Usage store: 不保存内容字段，且裁剪 400 天', async () => {
   assert.deepEqual(Object.keys(data.days['2026-12-12']).sort(), [
     'captures', 'completions', 'dailyCloseAt', 'firstOpenAt', 'lastActiveAt', 'nudgesSent', 'nudgesSnoozed'
   ]);
+});
+
+test('Usage store: 未知事件不写盘也不改数据', async () => {
+  const file = path.join(tmpDir(), 'usage-unknown.json');
+  const store = S.createUsageStore(file);
+  const result = await store.mark('bogus', new Date(2026, 11, 12, 9, 0));
+  assert.deepEqual(result, { version: 1, days: {} });
+  assert.equal(fs.existsSync(file), false, '未知事件首次调用不创建文件');
+
+  await store.mark('capture', new Date(2026, 11, 12, 10, 0));
+  const before = fs.readFileSync(file, 'utf8');
+  const mutated = await store.mark('bogus', new Date(2026, 11, 13, 10, 0));
+  assert.equal(fs.readFileSync(file, 'utf8'), before, '未知事件不改写已有文件');
+  assert.equal(mutated.days['2026-12-13'], undefined);
+});
+
+test('Usage store: open 只记录当天首次打开', async () => {
+  const file = path.join(tmpDir(), 'usage-open.json');
+  const store = S.createUsageStore(file);
+  const first = new Date(2026, 11, 12, 8, 0);
+  const second = new Date(2026, 11, 12, 9, 30);
+  await store.mark('open', first);
+  await store.mark('open', second);
+  const row = (await store.load()).days['2026-12-12'];
+  assert.equal(row.firstOpenAt, first.toISOString());
+  assert.equal(row.lastActiveAt, second.toISOString());
+});
+
+test('Usage store: nudge 计数递增且字段集仍为 7 个', async () => {
+  const file = path.join(tmpDir(), 'usage-nudge.json');
+  const store = S.createUsageStore(file);
+  const at = new Date(2026, 11, 12, 12, 0);
+  await store.mark('nudge-sent', at);
+  await store.mark('nudge-sent', at);
+  await store.mark('nudge-snooze', at);
+  const row = (await store.load()).days['2026-12-12'];
+  assert.equal(row.nudgesSent, 2);
+  assert.equal(row.nudgesSnoozed, 1);
+  assert.deepEqual(Object.keys(row).sort(), [
+    'captures', 'completions', 'dailyCloseAt', 'firstOpenAt', 'lastActiveAt', 'nudgesSent', 'nudgesSnoozed'
+  ]);
+});
+
+test('Usage store: 并发 mark 串行化，不丢计数', async () => {
+  const file = path.join(tmpDir(), 'usage-concurrent.json');
+  const store = S.createUsageStore(file);
+  const at = new Date(2026, 11, 12, 10, 0);
+  const tasks = [];
+  for (let i = 0; i < 20; i++) tasks.push(store.mark('capture', at));
+  await Promise.all(tasks);
+  const row = (await store.load()).days['2026-12-12'];
+  assert.equal(row.captures, 20);
+});
+
+test('Usage store: 400 天窗口边界——锚点前 399 天保留', async () => {
+  const file = path.join(tmpDir(), 'usage-399.json');
+  const store = S.createUsageStore(file);
+  const anchor = new Date(2026, 11, 12, 10, 0);
+  const oldestKept = new Date(2026, 11, 12 - 399, 10, 0);
+  writeRaw(file, JSON.stringify({
+    version: 1,
+    days: { [ymd(oldestKept)]: usageRow({ captures: 1 }) }
+  }));
+  await store.mark('capture', anchor);
+  const data = await store.load();
+  assert.equal(data.days[ymd(oldestKept)].captures, 1, '第 400 个桶保留');
+  assert.equal(data.days['2026-12-12'].captures, 1);
+});
+
+test('Usage store: 400 天窗口边界——锚点前 400 天裁剪', async () => {
+  const file = path.join(tmpDir(), 'usage-400.json');
+  const store = S.createUsageStore(file);
+  const anchor = new Date(2026, 11, 12, 10, 0);
+  const tooOld = new Date(2026, 11, 12 - 400, 10, 0);
+  writeRaw(file, JSON.stringify({
+    version: 1,
+    days: { [ymd(tooOld)]: usageRow({ captures: 1 }) }
+  }));
+  await store.mark('capture', anchor);
+  const data = await store.load();
+  assert.equal(data.days[ymd(tooOld)], undefined, '第 401 个桶被裁剪');
+  assert.equal(Object.keys(data.days).length, 1);
 });
