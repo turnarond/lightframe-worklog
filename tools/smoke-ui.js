@@ -180,6 +180,10 @@ async function main() {
       await ev("document.body.classList.contains('ready')");
     results['有任务时任务列表正常渲染'] =
       await ev("document.querySelectorAll('#task-groups .task').length >= 1");
+    results['日终条已挂载'] =
+      await ev("!!document.getElementById('w-daily-nudge') && !!document.getElementById('w-daily-progress')");
+    results['设置页回访摘要已挂载'] =
+      await ev("!!document.getElementById('usage-summary')");
     results['收起态今日任务列表可见'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display!=='none' && l.querySelectorAll('.w-task').length>=1 && l.offsetHeight>0;})()");
     results['行内截止日触发器已挂载'] =

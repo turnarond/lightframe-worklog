@@ -13,6 +13,7 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
+import { shouldShowDailyPrompt } from './engagement.mjs';
 
 (function () {
   'use strict';
@@ -159,6 +160,15 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
   var writeApi = ipc.writeApi;
   function copyText(text, okMessage) { return ipc.copyText(text, okMessage); }
 
+  // 使用度计数只是统计，不阻塞主流程；失败静默丢弃，不产生 console.error
+  function markUsage(type) {
+    if (typeof bridge.markUsage !== 'function') return;
+    try {
+      var result = bridge.markUsage(type);
+      if (result && typeof result.catch === 'function') result.catch(function () {});
+    } catch (e) { /* 忽略 */ }
+  }
+
   /* ============ 设置读写 ============ */
 
   function mergeSettings(raw) {
@@ -181,11 +191,16 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
     if (D['head-date']) D['head-date'].textContent = headerDateText(state.today);
   }
 
-  // 顶栏实时时钟（HH:MM），每秒刷新一次
+  // 顶栏实时时钟（HH:MM），每秒刷新一次；分钟变化时重算日终条（17:00 后才可能出现）
+  var lastClockMinute = '';
   function tickClock() {
     var text = clockText(new Date());
     if (D['head-clock']) D['head-clock'].textContent = text;
     if (D['w-clock']) D['w-clock'].textContent = text;
+    if (text !== lastClockMinute) {
+      lastClockMinute = text;
+      renderDailyNudge();
+    }
   }
 
   function startClock() {
@@ -351,7 +366,10 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
     renderWidget();
     var saved = await writeApi('saveTasks', state.tasks);
     await persistSettings();
-    if (saved) showToast('已记下');
+    if (saved) {
+      showToast('已记下');
+      markUsage('capture');
+    }
     titleInput.focus();
   }
 
@@ -509,6 +527,7 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
     state.tasks[index] = task.done
       ? TM.uncompleteTask(task)
       : TM.completeTask(task, state.today);
+    if (!task.done) markUsage('completion');
     renderTasks();
     renderWidget();
     if (state.tab === 'daily') renderDailySummary();
@@ -910,6 +929,7 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
   function renderWidget() {
     renderWidgetCalendar();
     renderWidgetToday();
+    renderDailyNudge();
     fitWidgetHeight();
   }
 
@@ -987,7 +1007,8 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
   var daily = createDaily({
     getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
     dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
-    showToast: showToast, document: document
+    showToast: showToast, document: document,
+    markUsage: markUsage, onSaved: renderDailyNudge
   });
   function renderDailySummary() { return daily.renderDailySummary(); }
   function renderDaily() { return daily.renderDaily(); }
@@ -995,6 +1016,47 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
   function flushDailySave() { return daily.flushDailySave(); }
   function goDaily(dateStr) { return daily.goDaily(dateStr); }
   function copyDaily() { return daily.copyDaily(); }
+
+  /* ============ 收起态日终条（一句话日报） ============ */
+
+  function renderDailyNudge() {
+    var node = D['w-daily-nudge'];
+    if (!node) return;
+    var entry = state.logs[state.today] || {};
+    var last = state.settings.lastReminded || {};
+    var show = shouldShowDailyPrompt({
+      now: new Date(), today: state.today, progress: entry.progress || '',
+      dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
+    });
+    node.hidden = !show;
+    if (!show) return;
+    var count = state.tasks.filter(function (task) {
+      return !task.deletedAt && task.completedOn === state.today;
+    }).length;
+    D['w-daily-nudge-text'].textContent = count
+      ? '今天完成 ' + count + ' 件，写一句进展'
+      : '写一句今日进展';
+  }
+
+  async function saveInlineDaily() {
+    var input = D['w-daily-progress'];
+    if (!input) return;
+    // 空输入不触发保存，也就不会顺带把日报面板里的未落盘内容冲掉
+    if (!String(input.value || '').trim()) return;
+    var ok = await daily.saveInlineProgress(input.value);
+    if (ok) {
+      input.value = '';
+      renderDailyNudge();
+    }
+  }
+
+  function dismissDailyNudge() {
+    state.settings.lastReminded = Object.assign({}, state.settings.lastReminded, {
+      inlineDismissedDate: state.today
+    });
+    persistSettings();
+    renderDailyNudge();
+  }
 
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
@@ -1122,6 +1184,20 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
     }
   }
 
+  async function renderUsageSummary() {
+    var node = D['usage-summary'];
+    if (!node) return;
+    try {
+      var s = await bridge.getUsageSummary();
+      if (!s) throw new Error('no summary');
+      node.textContent = '近 7 天使用 ' + s.last7.activeDays + ' 天 · 捕获 ' +
+        s.last7.captures + ' 条 · 日终收口 ' + s.last7.dailyCloses +
+        ' 天；近 28 天使用 ' + s.last28.activeDays + ' 天';
+    } catch (err) {
+      node.textContent = '暂无使用记录';
+    }
+  }
+
   function renderSettings() {
     var settings = state.settings;
 
@@ -1156,6 +1232,7 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
     renderVersion();
     renderSyncArea();
     renderBackupArea();
+    renderUsageSummary();
   }
 
   // ---------- 多设备同步（同步码） ----------
@@ -1577,6 +1654,16 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
       if (typeof bridge.quit === 'function') { try { bridge.quit(); } catch (e) { /* 忽略 */ } }
     });
     D['w-settings'].addEventListener('click', openSettings);
+    if (D['w-daily-nudge']) {
+      D['w-daily-save'].addEventListener('click', saveInlineDaily);
+      D['w-daily-progress'].addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        saveInlineDaily();
+      });
+      D['w-daily-detail'].addEventListener('click', function () { openView('daily'); });
+      D['w-daily-dismiss'].addEventListener('click', dismissDailyNudge);
+    }
     D['sync-apply'].addEventListener('click', applySyncCode);
     D['sync-generate'].addEventListener('click', generateSyncCode);
     D['sync-copy'].addEventListener('click', copySyncCode);
@@ -1863,6 +1950,8 @@ import { buildCommands, rankCommands } from './commandPalette.mjs';
       'w-handle', 'w-clock', 'w-expand', 'w-tray', 'w-more', 'w-menu', 'w-quit', 'w-settings',
       'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
       'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
+      'w-daily-nudge', 'w-daily-nudge-text', 'w-daily-progress', 'w-daily-save', 'w-daily-detail', 'w-daily-dismiss',
+      'usage-summary',
       'set-launch', 'set-tray', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
       'palette', 'palette-backdrop', 'palette-input', 'palette-list',
       'app-version', 'check-update',
