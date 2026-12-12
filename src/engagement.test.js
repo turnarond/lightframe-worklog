@@ -17,14 +17,24 @@ test('computeTodayStatus: 统计到期、逾期、完成与日报空态', () => 
   });
 });
 
-test('formatTrayTooltip: 逾期优先且保留日报状态', () => {
-  const text = E.formatTrayTooltip({ dueToday: 2, overdue: 1, dailyBlank: true }, { state: 'synced', pending: 0 });
-  assert.equal(text, '光影工作志 · 今日 2 项 · 逾期 1 项 · 日报未写');
+test('formatTrayTooltip: 逾期、无逾期与日报已写分支', () => {
+  const sync = { state: 'synced', pending: 0 };
+  assert.equal(E.formatTrayTooltip({ dueToday: 2, overdue: 1, dailyBlank: true }, sync),
+    '光影工作志 · 今日 2 项 · 逾期 1 项 · 日报未写');
+  assert.equal(E.formatTrayTooltip({ dueToday: 2, overdue: 0, dailyBlank: true }, sync),
+    '光影工作志 · 今日 2 项 · 日报未写');
+  assert.equal(E.formatTrayTooltip({ dueToday: 2, overdue: 0, dailyBlank: false }, sync),
+    '光影工作志 · 今日 2 项 · 日报已写');
+  assert.equal(E.formatTrayTooltip({ dueToday: 0, overdue: 0, dailyBlank: false }, sync),
+    '光影工作志 · 今日无待办 · 日报已写');
 });
 
 test('buildTrayLabels: 显示今日数量与日报状态', () => {
   assert.deepEqual(E.buildTrayLabels({ dueToday: 2, dailyBlank: true }), {
     task: '今日任务（2）', daily: '今天日报（未写）'
+  });
+  assert.deepEqual(E.buildTrayLabels({ dueToday: 2, dailyBlank: false }), {
+    task: '今日任务（2）', daily: '今天日报（已写）'
   });
 });
 
@@ -36,6 +46,8 @@ test('shouldSendDailyNudge: 17:29 不发，17:30 发一次，稍后最多一次'
   assert.equal(E.shouldSendDailyNudge({ now: at(17, 45), lastReminded: first, status }).send, false);
   assert.deepEqual(E.shouldSendDailyNudge({ now: at(18, 0), lastReminded: first, status }), { send: true, kind: 'snooze' });
   assert.equal(E.shouldSendDailyNudge({ now: at(18, 31), lastReminded: { ...first, nudgeCount: 2 }, status }).send, false);
+  // 设计措辞：仅 nudgeCount === 1 时才补发 snooze
+  assert.equal(E.shouldSendDailyNudge({ now: at(18, 0), lastReminded: { ...first, nudgeCount: 0 }, status }).send, false);
 });
 
 test('shouldSendDailyNudge: 22:00 后不发，无待办且日报已写不发', () => {
@@ -67,4 +79,11 @@ test('summarizeUsage: 只算用户动作日，7/28 天窗口正确', () => {
   assert.deepEqual(E.summarizeUsage(days, today, 28), {
     activeDays: 3, captures: 2, completions: 1, dailyCloses: 1
   });
+});
+
+test('summarizeUsage: 空数据与非对象输入返回零值', () => {
+  const zero = { activeDays: 0, captures: 0, completions: 0, dailyCloses: 0 };
+  assert.deepEqual(E.summarizeUsage({}, today, 7), zero);
+  assert.deepEqual(E.summarizeUsage(null, today, 7), zero);
+  assert.deepEqual(E.summarizeUsage('bad', today, 7), zero);
 });

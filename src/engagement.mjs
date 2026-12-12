@@ -54,7 +54,7 @@ export function shouldSendDailyNudge(input) {
   const today = dateKey(now);
   const count = Number(last.nudgeCount) || 0;
   if (last.nudgeDate !== today) return { send: true, kind: 'primary' };
-  if (count < 2 && last.snoozeUntil && Date.parse(last.snoozeUntil) <= now.getTime()) {
+  if (count === 1 && last.snoozeUntil && Date.parse(last.snoozeUntil) <= now.getTime()) {
     return { send: true, kind: 'snooze' };
   }
   return { send: false, kind: '' };
