@@ -306,6 +306,16 @@ async function main() {
       await ev("typeof window.api.getPathForFile==='function' && typeof window.api.readClipboardText==='function' && !!document.getElementById('set-capture-clipboard')");
     results['命令面板可开关并搜索'] =
       await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var p=document.getElementById('palette');if(p.hidden)return false;var i=document.getElementById('palette-input');i.value='日报';i.dispatchEvent(new Event('input'));var n=document.querySelectorAll('#palette-list .palette-item').length;i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return n>0&&p.hidden;})()");
+    await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='日报';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()");
+    await sleep(350);
+    results['命令面板可执行日报切换'] =
+      await ev("document.getElementById('palette').hidden && document.getElementById('tab-daily').getAttribute('aria-selected')==='true'");
+    results['命令面板可打开设置'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='打开设置';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));var ok=!document.getElementById('settings-modal').hidden;document.getElementById('settings-close').click();return ok;})()");
+    results['命令面板可切换展开态'] =
+      await ev("(function(){var before=document.body.classList.contains('expanded');document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='展开';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return document.body.classList.contains('expanded')!==before;})()");
+    results['命令面板可打开任务编辑器'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='UI 冒烟任务';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));var ok=!document.getElementById('task-editor').hidden;if(ok){var c=document.getElementById('te-close');if(c)c.click();}return ok;})()");
     results['默认透明度归一为 0.9'] =
       await ev("(function(){var m=getComputedStyle(document.body).backgroundColor.match(/rgba?\\([^)]*?,\\s*([\\d.]+)\\)/);return !!m && Math.abs(parseFloat(m[1])-0.9)<0.01;})()");
     results['两窗口均有 CSP 声明'] =

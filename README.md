@@ -12,7 +12,7 @@
 
 设计依据见 [`doc/01-蓝图/产品规格-光影工作志.md`](./doc/01-蓝图/产品规格-光影工作志.md)，实施计划见 [`doc/03-设计/实施计划与迭代记录.md`](./doc/03-设计/实施计划与迭代记录.md)，桌面挂件设计稿见 [`doc/03-设计/挂件设计稿.md`](./doc/03-设计/挂件设计稿.md)。
 
-> 当前版本：**v2.17.0**（2026-12-10，捕获速度与 UI 收口）。
+> 当前版本：**v2.18.0**（2026-12-12，捕获强化）。
 
 ---
 
@@ -27,7 +27,7 @@ npm start        # 启动应用
 
 | 命令 | 说明 |
 |---|---|
-| `npm test` | 跑单元/集成测试（317 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
+| `npm test` | 跑单元/集成测试（331 项，不依赖 Electron）：`node --test src/*.test.js server-lite/*.test.js` |
 | `npm run icon` | 重新生成 `assets/icon.png` |
 | `npm run dist` | 打包 Windows 便携版 `exe`（输出在 `dist/`） |
 
@@ -41,11 +41,11 @@ npm start        # 启动应用
 
 > **当前安装包未做代码签名**，Windows SmartScreen 可能显示「未知发布者 / Unknown app」。点「更多信息」→「仍要运行」即可；这是未签名程序的系统提示，不代表安装包损坏。
 
-下载后建议校验 SHA-256（v2.17.0，安装包 113,876,387 字节，约 108.6 MiB）：
+下载后建议校验 SHA-256（v2.18.0，安装包 113,963,983 字节，约 108.7 MiB）：
 
 ```powershell
-Get-FileHash .\lightframe-worklog-setup-2.17.0.exe -Algorithm SHA256
-# 期望：DDB1272B840F39BFB09D00FEABACAB7C7090AEB14CB889D677453FC8BE4E87EB
+Get-FileHash .\lightframe-worklog-setup-2.18.0.exe -Algorithm SHA256
+# 期望：BA286D89EF4858BD57A63A45DAF08FDEE7E769A807CAD35B0AAF80D8D940505B
 ```
 
 哈希不匹配时不要运行。代码签名方案见 `doc/05-运维/2026-11-21-SignPath代码签名接入.md`（当前暂缓）。
