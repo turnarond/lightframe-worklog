@@ -614,7 +614,10 @@ async function bootstrap() {
     getSettings: () => settings,
     persistSettingsStrict: persistSettingsStrict,
     markDirty: (type) => { if (syncBridge) syncBridge.markDirty(type); },
-    refresh: () => sendToMain('refresh'),
+    refresh: () => {
+      sendToMain('refresh');
+      refreshTrayStatus();
+    },
     now: () => Date.now(),
     assertWritable: assertWritable
   });
