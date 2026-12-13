@@ -520,7 +520,8 @@ function registerIpc() {
     fsp: fsp,
     path: path,
     getUserData: () => app.getPath('userData'),
-    onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve())
+    onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve()),
+    onTrayRefresh: refreshTrayStatus
   });
 
   // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs

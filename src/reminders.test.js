@@ -134,6 +134,34 @@ test('createReminders: onSnooze 非法分钟数回落 30、钳制 1..120', () =>
   assert.equal(settings.lastReminded.snoozeUntil, new Date(2026, 11, 12, 17, 31).toISOString());
 });
 
+test('createReminders: 稍后按钮重读当前设置，避免旧引用丢 nudgeCount', () => {
+  const current = new Date(2026, 11, 12, 17, 30);
+  const settings = { lastReminded: {} };
+  const sent = [];
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: (payload) => { sent.push(payload); return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(sent[0].kind, 'primary');
+  const staleRef = settings.lastReminded;
+  // 模拟独立 IPC 用新对象替换了 lastReminded（未改动 nudgeCount）
+  settings.lastReminded = Object.assign({}, staleRef, { inlineDismissedDate: '2026-12-12' });
+
+  sent[0].onSnooze(30);
+  assert.equal(settings.lastReminded.snoozeUntil, new Date(2026, 11, 12, 18, 0).toISOString());
+  assert.equal(settings.lastReminded.nudgeCount, 1);
+  assert.equal(settings.lastReminded.inlineDismissedDate, '2026-12-12');
+  assert.notEqual(settings.lastReminded, staleRef);
+});
+
 test('createReminders: 22 点后、日报已写且无待办时不发', () => {
   const settings = { lastReminded: {} };
   const sent = [];

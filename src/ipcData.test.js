@@ -76,6 +76,28 @@ test('settings:save: 合并设置并清理废弃 clickThrough', async () => {
   assert.ok(calls.includes('dirty:prefs'));
 });
 
+test('settings:save: 渲染层快照不得覆盖主进程 lastReminded', async () => {
+  const { handlers, state } = harness();
+  state.settings.lastReminded = {
+    nudgeDate: '2026-12-12',
+    nudgeCount: 1,
+    snoozeUntil: '2026-12-12T10:30:00.000Z'
+  };
+  const r = await handlers['settings:save']({}, { lastReminded: {}, widget: { blur: 12 } });
+  assert.deepEqual(r.lastReminded, {
+    nudgeDate: '2026-12-12',
+    nudgeCount: 1,
+    snoozeUntil: '2026-12-12T10:30:00.000Z'
+  });
+  assert.equal(state.settings.lastReminded.nudgeCount, 1);
+});
+
+test('settings:save: 主进程无 lastReminded 时渲染层也不能凭空创建', async () => {
+  const { handlers } = harness();
+  const r = await handlers['settings:save']({}, { lastReminded: { inlineDismissedDate: '2026-12-12' } });
+  assert.equal('lastReminded' in r, false);
+});
+
 test('settings:save: 持久化失败时回滚设置', async () => {
   let toggle = 0;
   const { handlers, state } = harness({

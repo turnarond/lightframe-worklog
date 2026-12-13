@@ -20,7 +20,15 @@ export function createReminders({ isReady, getSettings, getTasks, getLogs, notif
           let m = Number(minutes);
           if (!Number.isFinite(m)) m = 30;
           m = Math.min(120, Math.max(1, Math.round(m)));
-          last.snoozeUntil = new Date(current.getTime() + m * 60000).toISOString();
+          // 点击可能发生在 settings 被整份替换（恢复/IPC）之后：重读当前对象，避免写到旧引用上
+          const latest = getSettings();
+          let fresh = last;
+          if (latest && typeof latest === 'object') {
+            fresh = latest.lastReminded && typeof latest.lastReminded === 'object'
+              ? latest.lastReminded
+              : (latest.lastReminded = {});
+          }
+          fresh.snoozeUntil = new Date(current.getTime() + m * 60000).toISOString();
           if (markUsage) markUsage('nudge-snooze');
           persistSettings();
         }

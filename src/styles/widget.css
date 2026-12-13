@@ -143,7 +143,7 @@ body.expanded .w-tlist { max-height: 116px; }
 /* 收起态日终条：一句话日报 */
 .w-daily-nudge {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   gap: 6px;
   align-items: center;
   margin: 8px 12px 0;

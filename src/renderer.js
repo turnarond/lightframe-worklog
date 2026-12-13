@@ -198,6 +198,20 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     var text = clockText(new Date());
     if (D['head-clock']) D['head-clock'].textContent = text;
     if (D['w-clock']) D['w-clock'].textContent = text;
+    var today = TM.todayString();
+    if (today !== state.today) {
+      // 本地跨天：today 滚动，指向旧今天的 viewDay/dailyDate 一起跟随
+      var previousToday = state.today;
+      state.today = today;
+      if (state.viewDay === previousToday) state.viewDay = today;
+      if (state.dailyDate === previousToday) state.dailyDate = today;
+      lastClockMinute = text;
+      renderHeader();
+      renderTasks();
+      renderWidget();
+      renderDailyNudge();
+      return;
+    }
     if (text !== lastClockMinute) {
       lastClockMinute = text;
       renderDailyNudge();
@@ -641,6 +655,7 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
   async function saveEditor() {
     var id = D['task-editor'].getAttribute('data-editing');
     if (!id) return;
+    var wasNew = !!D['task-editor'].getAttribute('data-new');
     var title = D['te-title'].value.trim();
     if (!title) {
       showToast('标题不能为空');
@@ -661,7 +676,11 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     renderWidget();
     if (state.tab === 'daily') renderDailySummary();
     if (state.tab === 'weekly') renderWeekly();
-    if (await writeApi('saveTasks', state.tasks)) showToast('已保存');
+    if (await writeApi('saveTasks', state.tasks)) {
+      showToast('已保存');
+      // 日历双击新建走的是编辑器保存路径，成功落盘后同样计一次捕获
+      if (wasNew) markUsage('capture').then(refreshUsageSummaryIfOpen);
+    }
   }
 
   async function deleteFromEditor() {
@@ -1012,7 +1031,7 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
     getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
     dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
     showToast: showToast, document: document,
-    markUsage: markUsage, onSaved: renderDailyNudge
+    markUsage: markUsage, onSaved: onDailySaved
   });
   function renderDailySummary() { return daily.renderDailySummary(); }
   function renderDaily() { return daily.renderDaily(); }
@@ -1052,6 +1071,12 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
       input.value = '';
       renderDailyNudge();
     }
+  }
+
+  // 日报保存回调：一句话写入的永远是今天；日报视图正停在今天且可见时同步刷新
+  function onDailySaved() {
+    renderDailyNudge();
+    if (state.tab === 'daily' && state.dailyDate === state.today) renderDaily();
   }
 
   function dismissDailyNudge() {
