@@ -226,7 +226,26 @@ async function main() {
     await sleep(400);
     results['设置关闭按钮命中区可容错外扩'] =
       await ev("(function(){var b=document.getElementById('settings-close');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
+    results['设置关闭按钮命中区外扩 8px'] =
+      await ev("(function(){var b=document.getElementById('settings-close');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+8,r.top+r.height/2);return hit===b;})()");
+    // 断言期间关闭过渡：后台窗口会节流 CSS 过渡，导致 computedStyle 停在中间值
+    await ev("(function(){var s=document.createElement('style');s.id='smoke-no-transition';s.textContent='*{transition:none!important}';document.head.appendChild(s);return true;})()");
+    const closeRect = await ev("(function(){var r=document.getElementById('settings-close').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: closeRect.x, y: closeRect.y });
+    await sleep(200);
+    results['设置关闭按钮悬停变实心强调色'] =
+      await ev("getComputedStyle(document.getElementById('settings-close')).backgroundColor === 'rgb(163, 74, 47)'");
+    const awayRect = await ev("(function(){var r=document.getElementById('settings-title').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: awayRect.x, y: awayRect.y });
+    await sleep(100);
+    results['设置关闭按钮移开后恢复底色'] =
+      await ev("getComputedStyle(document.getElementById('settings-close')).backgroundColor !== 'rgb(163, 74, 47)'");
+    await ev("(function(){var s=document.getElementById('smoke-no-transition');if(s)s.remove();return true;})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
+    await sleep(150);
+    results['手柄更多按钮命中区外扩'] =
+      await ev("(function(){var b=document.getElementById('w-more');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
     await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
     await ev("document.querySelector('.task .date-trigger').click(); true");
     results['日期选择器渲染 42 格'] =
