@@ -1070,6 +1070,8 @@ import { applyDayRollover } from './dayRollover.mjs';
       dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
     });
     node.hidden = !show;
+    // 供样式收窄今日块高度；展开态或隐藏时一律移除
+    document.body.classList.toggle('has-daily-nudge', show);
     if (!show) return;
     var count = state.tasks.filter(function (task) {
       return !task.deletedAt && task.completedOn === state.today;

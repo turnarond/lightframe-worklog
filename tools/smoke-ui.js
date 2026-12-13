@@ -184,6 +184,10 @@ async function main() {
       await ev("!!document.getElementById('w-daily-nudge') && !!document.getElementById('w-daily-progress')");
     results['设置页回访摘要已挂载'] =
       await ev("!!document.getElementById('usage-summary')");
+    // 布局回归：临时强制收起态 + 日终条可见，量盒子后恢复现场（不涉及时间逻辑）
+    results['日终条不与日期抬头重叠'] =
+      await ev("(function(){var n=document.getElementById('w-daily-nudge');var m=document.querySelector('.w-mast');if(!n||!m)return false;var wasHidden=n.hidden;var wasExpanded=document.body.classList.contains('expanded');var wasHas=document.body.classList.contains('has-daily-nudge');document.body.classList.remove('expanded');document.body.classList.add('has-daily-nudge');n.hidden=false;var nb=n.getBoundingClientRect();var mb=m.getBoundingClientRect();var ok=nb.top>=mb.bottom-0.5;window.__nudgeBox={nudgeTop:nb.top,mastBottom:mb.bottom,gap:nb.top-mb.bottom,nudgeHeight:nb.height,mastHeight:mb.height};n.hidden=wasHidden;document.body.classList.toggle('expanded',wasExpanded);document.body.classList.toggle('has-daily-nudge',wasHas);return ok;})()");
+    console.log('日终条布局诊断:', await ev("JSON.stringify(window.__nudgeBox || null)"));
     results['收起态今日任务列表可见'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display!=='none' && l.querySelectorAll('.w-task').length>=1 && l.offsetHeight>0;})()");
     results['行内截止日触发器已挂载'] =
