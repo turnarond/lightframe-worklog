@@ -226,7 +226,12 @@ async function main() {
     await sleep(400);
     results['设置关闭按钮命中区可容错外扩'] =
       await ev("(function(){var b=document.getElementById('settings-close');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
+    results['设置关闭按钮命中区外扩 8px'] =
+      await ev("(function(){var b=document.getElementById('settings-close');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+8,r.top+r.height/2);return hit===b;})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
+    await sleep(150);
+    results['手柄更多按钮命中区外扩'] =
+      await ev("(function(){var b=document.getElementById('w-more');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
     await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
     await ev("document.querySelector('.task .date-trigger').click(); true");
     results['日期选择器渲染 42 格'] =

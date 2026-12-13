@@ -173,6 +173,32 @@ body.expanded .w-tlist { display: none; }
 .modal-head .icon-btn::after {
   content: "";
   position: absolute;
-  inset: -8px;
+  inset: -14px;
   pointer-events: auto;
 }
+
+/* v2.19.1：扩大小控件透明命中区，不改变视觉尺寸 */
+.w-handle .w-btn { position: relative; }
+.w-handle .w-btn::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+.w-nav { position: relative; }
+.w-nav::after { content: ""; position: absolute; inset: -8px; pointer-events: auto; }
+.date-trigger { position: relative; }
+.date-trigger::after { content: ""; position: absolute; inset: -9px; pointer-events: auto; }
+.task .check { position: relative; }
+.task .check::before { content: ""; position: absolute; inset: -8px; pointer-events: auto; }
+.task .del { position: relative; }
+.task .del::after { content: ""; position: absolute; inset: -8px; pointer-events: auto; }
+.task .edit { position: relative; }
+.task .edit::after { content: ""; position: absolute; inset: -8px; pointer-events: auto; }
+.w-edit { position: relative; }
+.w-edit::after { content: ""; position: absolute; inset: -7px; pointer-events: auto; }
+.btn-mini { position: relative; }
+.btn-mini::after { content: ""; position: absolute; inset: -6px; pointer-events: auto; }
+.dp-nav { position: relative; }
+.dp-nav::after { content: ""; position: absolute; inset: -8px; pointer-events: auto; }
