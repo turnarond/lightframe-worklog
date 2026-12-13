@@ -170,6 +170,7 @@ body.expanded .w-tlist { display: none; }
 .empty { color: #9b8a72; font-size: .7857rem; padding: 12px 2px; }
 .w-panel .card, .settings-card { box-shadow: 0 4px 14px rgba(120, 100, 75, .07); }
 .modal-head .icon-btn { position: relative; }
+.modal-head .icon-btn:hover { background: var(--accent-ink); color: #fff; border-color: var(--accent-ink); }
 .modal-head .icon-btn::after {
   content: "";
   position: absolute;
