@@ -14,6 +14,7 @@ import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
 import { shouldShowDailyPrompt } from './engagement.mjs';
+import { applyDayRollover } from './dayRollover.mjs';
 
 (function () {
   'use strict';
@@ -194,22 +195,39 @@ import { shouldShowDailyPrompt } from './engagement.mjs';
 
   // 顶栏实时时钟（HH:MM），每秒刷新一次；分钟变化时重算日终条（17:00 后才可能出现）
   var lastClockMinute = '';
-  function tickClock() {
-    var text = clockText(new Date());
-    if (D['head-clock']) D['head-clock'].textContent = text;
-    if (D['w-clock']) D['w-clock'].textContent = text;
-    var today = TM.todayString();
-    if (today !== state.today) {
-      // 本地跨天：today 滚动，指向旧今天的 viewDay/dailyDate 一起跟随
-      var previousToday = state.today;
-      state.today = today;
-      if (state.viewDay === previousToday) state.viewDay = today;
-      if (state.dailyDate === previousToday) state.dailyDate = today;
-      lastClockMinute = text;
+  var dayRolloverBusy = false;
+
+  // 跨天滚动是异步的（先落盘旧今天的日报），用 busy 标记防止下一秒的重叠触发
+  async function rolloverDayOnce() {
+    if (dayRolloverBusy) return;
+    dayRolloverBusy = true;
+    try {
+      var changed = await applyDayRollover({
+        today: TM.todayString(),
+        state: state,
+        flushDailySave: flushDailySave
+      });
+      if (!changed) return;
       renderHeader();
       renderTasks();
       renderWidget();
       renderDailyNudge();
+      if (state.tab === 'daily') renderDaily();
+    } finally {
+      dayRolloverBusy = false;
+    }
+  }
+
+  function tickClock() {
+    var text = clockText(new Date());
+    if (D['head-clock']) D['head-clock'].textContent = text;
+    if (D['w-clock']) D['w-clock'].textContent = text;
+    if (dayRolloverBusy) return;
+    if (TM.todayString() !== state.today) {
+      lastClockMinute = text;
+      rolloverDayOnce().catch(function (err) {
+        console.error('[光影] 跨天刷新失败', err);
+      });
       return;
     }
     if (text !== lastClockMinute) {
