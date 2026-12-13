@@ -82,5 +82,8 @@
     "dompurify": "^3.4.18",
     "electron-updater": "^6.8.11",
     "markdown-it": "^15.0.3"
+  },
+  "overrides": {
+    "tar": "^8.1.8"
   }
 }
