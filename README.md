@@ -41,11 +41,11 @@ npm start        # 启动应用
 
 > **当前安装包未做代码签名**，Windows SmartScreen 可能显示「未知发布者 / Unknown app」。点「更多信息」→「仍要运行」即可；这是未签名程序的系统提示，不代表安装包损坏。
 
-下载后建议校验 SHA-256（v2.19.0，安装包 113,884,865 字节，约 108.6 MiB）：
+下载后建议校验 SHA-256（v2.19.0，安装包 113,884,782 字节，约 108.6 MiB）：
 
 ```powershell
 Get-FileHash .\lightframe-worklog-setup-2.19.0.exe -Algorithm SHA256
-# 期望：0F7124CFE55DF106FF6A593F229579072012C5D98012D55736A77269E050DF7B
+# 期望：52A9CD42A07E3522BDC52801AC0A721F445311E913DF09FDA3AA7414F1F2B78A
 ```
 
 哈希不匹配时不要运行。代码签名方案见 `doc/05-运维/2026-11-21-SignPath代码签名接入.md`（当前暂缓）。
