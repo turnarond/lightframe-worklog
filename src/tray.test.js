@@ -30,6 +30,32 @@ test('buildTrayTemplate: 菜单项顺序与点击回调', () => {
   assert.deepEqual(calls, ['quick', 'show', 'tab:task', 'tab:daily', 'tab:weekly', 'quit']);
 });
 
+test('buildTrayTemplate 支持动态今日数量与日报状态', () => {
+  const items = T.buildTrayTemplate({
+    onShow() {}, onOpenTab() {}, onQuit() {}, onQuickAdd() {},
+    labels: { task: '今日任务（2）', daily: '今天日报（未写）' }
+  });
+  assert.equal(items[3].label, '今日任务（2）');
+  assert.equal(items[4].label, '今天日报（未写）');
+});
+
+test('refreshTray 更新 tooltip 与菜单', () => {
+  const calls = [];
+  const tray = {
+    setToolTip(v) { calls.push(['tooltip', v]); },
+    setContextMenu(v) { calls.push(['menu', v]); }
+  };
+  T.refreshTray(tray, {
+    tooltip: '光影工作志 · 今日 2 项 · 日报未写',
+    labels: { task: '今日任务（2）', daily: '今天日报（未写）' },
+    buildMenu(labels) { return labels; }
+  });
+  assert.deepEqual(calls, [
+    ['tooltip', '光影工作志 · 今日 2 项 · 日报未写'],
+    ['menu', { task: '今日任务（2）', daily: '今天日报（未写）' }]
+  ]);
+});
+
 test('createTray: click 在窗口可见时 focus，否则显示', () => {
   const handlers = {};
   const fakeTray = {

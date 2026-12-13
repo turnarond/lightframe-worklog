@@ -180,6 +180,32 @@ async function main() {
       await ev("document.body.classList.contains('ready')");
     results['有任务时任务列表正常渲染'] =
       await ev("document.querySelectorAll('#task-groups .task').length >= 1");
+    results['日终条已挂载'] =
+      await ev("!!document.getElementById('w-daily-nudge') && !!document.getElementById('w-daily-progress')");
+    results['设置页回访摘要已挂载'] =
+      await ev("!!document.getElementById('usage-summary')");
+    // 布局回归：临时强制收起态 + 日终条可见，量盒子后恢复现场（不涉及时间逻辑）
+    results['日终条不与日期抬头重叠'] =
+      await ev("(function(){var n=document.getElementById('w-daily-nudge');var m=document.querySelector('.w-mast');if(!n||!m)return false;var wasHidden=n.hidden;var wasExpanded=document.body.classList.contains('expanded');var wasHas=document.body.classList.contains('has-daily-nudge');document.body.classList.remove('expanded');document.body.classList.add('has-daily-nudge');n.hidden=false;var nb=n.getBoundingClientRect();var mb=m.getBoundingClientRect();var ok=nb.top>=mb.bottom-0.5;window.__nudgeBox={nudgeTop:nb.top,mastBottom:mb.bottom,gap:nb.top-mb.bottom,nudgeHeight:nb.height,mastHeight:mb.height};n.hidden=wasHidden;document.body.classList.toggle('expanded',wasExpanded);document.body.classList.toggle('has-daily-nudge',wasHas);return ok;})()");
+    console.log('日终条布局诊断:', await ev("JSON.stringify(window.__nudgeBox || null)"));
+    // 高度回归：伪造时钟走 tickClock 的真实渲染路径显示日终条，验证窗口随之增高、日历不被裁切。
+    // 隐藏窗口下 Chromium 会推迟视口更新，故先显示窗口再量，结束后恢复隐藏。
+    try {
+      await ev("window.api.showWindow().then(function(){return true;})");
+      await sleep(700);
+      await ev("(function(){var R=window.Date;window.__smokeRealDate=R;var f=new R();f.setHours(9,0,0,0);window.__smokeFakeNow=f;window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(window.__smokeFakeNow.getTime());}static now(){return window.__smokeFakeNow.getTime();}};document.getElementById('w-today').click();return true;})()");
+      await sleep(500);
+      await ev("(function(){window.__smokeFakeNow.setHours(18,0,0,0);return true;})()");
+      await sleep(1700);   // 等 tickClock 分钟变化触发 renderDailyNudge 与主进程调高
+      results['日终条显示后窗口随内容增高'] =
+        await ev("(function(){var n=document.getElementById('w-daily-nudge');var c=document.getElementById('w-cal');var r=c.getBoundingClientRect();window.__nudgeBox2={calBottom:r.bottom,innerHeight:window.innerHeight,nudgeVisible:!n.hidden,hasClass:document.body.classList.contains('has-daily-nudge'),bodyScrollHeight:document.body.scrollHeight};return !n.hidden && r.bottom<=window.innerHeight+1;})()");
+      console.log('日终条高度诊断:', await ev("JSON.stringify(window.__nudgeBox2 || null)"));
+    } finally {
+      await ev("(function(){if(window.__smokeRealDate){window.Date=window.__smokeRealDate;}document.getElementById('w-today').click();delete window.__smokeRealDate;delete window.__smokeFakeNow;delete window.__nudgeBox;delete window.__nudgeBox2;return true;})()");
+      await sleep(400);
+      await ev("window.api.hideWindow().then(function(){return true;})");
+      await sleep(300);
+    }
     results['收起态今日任务列表可见'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display!=='none' && l.querySelectorAll('.w-task').length>=1 && l.offsetHeight>0;})()");
     results['行内截止日触发器已挂载'] =
@@ -302,6 +328,20 @@ async function main() {
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
     results['速记解析预览可用'] =
       await ev("(function(){var i=document.getElementById('qa-title');var p=document.getElementById('qa-parse');if(!i||!p)return false;i.value='明天 !高';i.dispatchEvent(new Event('input'));var ok=!p.hidden&&p.textContent.indexOf('截止')>=0&&p.textContent.indexOf('优先级')>=0;i.value='';i.dispatchEvent(new Event('input'));return ok;})()");
+    results['捕获增强 API 与设置项可用'] =
+      await ev("typeof window.api.getPathForFile==='function' && typeof window.api.readClipboardText==='function' && !!document.getElementById('set-capture-clipboard')");
+    results['命令面板可开关并搜索'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var p=document.getElementById('palette');if(p.hidden)return false;var i=document.getElementById('palette-input');i.value='日报';i.dispatchEvent(new Event('input'));var n=document.querySelectorAll('#palette-list .palette-item').length;i.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return n>0&&p.hidden;})()");
+    await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='日报';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true;})()");
+    await sleep(350);
+    results['命令面板可执行日报切换'] =
+      await ev("document.getElementById('palette').hidden && document.getElementById('tab-daily').getAttribute('aria-selected')==='true'");
+    results['命令面板可打开设置'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='打开设置';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));var ok=!document.getElementById('settings-modal').hidden;document.getElementById('settings-close').click();return ok;})()");
+    results['命令面板可切换展开态'] =
+      await ev("(function(){var before=document.body.classList.contains('expanded');document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='展开';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return document.body.classList.contains('expanded')!==before;})()");
+    results['命令面板可打开任务编辑器'] =
+      await ev("(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}));var i=document.getElementById('palette-input');i.value='UI 冒烟任务';i.dispatchEvent(new Event('input'));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));var ok=!document.getElementById('task-editor').hidden;if(ok){var c=document.getElementById('te-close');if(c)c.click();}return ok;})()");
     results['默认透明度归一为 0.9'] =
       await ev("(function(){var m=getComputedStyle(document.body).backgroundColor.match(/rgba?\\([^)]*?,\\s*([\\d.]+)\\)/);return !!m && Math.abs(parseFloat(m[1])-0.9)<0.01;})()");
     results['两窗口均有 CSP 声明'] =

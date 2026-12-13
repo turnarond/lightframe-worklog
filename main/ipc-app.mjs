@@ -12,6 +12,16 @@ export function registerAppIpc({
     return true;
   });
 
+  // 只读纯文本剪贴板；内容不写日志。上限防止把巨大内容灌进渲染层。
+  ipcMain.handle('app:readClipboardText', function () {
+    try {
+      const text = clipboard.readText();
+      return typeof text === 'string' ? text.slice(0, 20000) : '';
+    } catch (e) {
+      return '';
+    }
+  });
+
   ipcMain.handle('app:quit', function () {
     app.isQuitting = true;
     app.quit();

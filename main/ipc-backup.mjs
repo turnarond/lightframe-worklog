@@ -4,7 +4,7 @@ export function registerBackupIpc({
   normalizeSettings, defaultSettings, getDataStatus,
   getSettings, setSettings, getTasks, setTasks, getLogs, setLogs,
   getDataBusy, setDataBusy, applyAllSettings, sendToMain,
-  dialog, shell, fsp, path, getUserData, now, onDataReplaced
+  dialog, shell, fsp, path, getUserData, now, onDataReplaced, onTrayRefresh
 }) {
   const clock = now || (() => Date.now());
 
@@ -28,6 +28,8 @@ export function registerBackupIpc({
     sendToMain('refresh');
     sendToMain('data:status', status);
     sendToMain('sync:status', { state: 'paused' });
+    // 整份数据已替换，托盘 tooltip/菜单需按新任务与日报重算
+    if (onTrayRefresh) onTrayRefresh();
   }
 
   ipcMain.handle('backup:list', async function () {

@@ -2,7 +2,7 @@
 export function registerDataIpc({
   ipcMain, assertWritable, getTasks, setTasks, getLogs, setLogs,
   getSettings, setSettings, saveTasks, saveLogs,
-  persistSettingsStrict, applyAllSettings, getSyncBridge
+  persistSettingsStrict, applyAllSettings, getSyncBridge, onDataChanged
 }) {
   ipcMain.handle('tasks:load', function () {
     return getTasks();
@@ -15,6 +15,7 @@ export function registerDataIpc({
     await saveTasks(list);
     const bridge = getSyncBridge();
     if (bridge) bridge.markDirty('tasks');
+    if (onDataChanged) onDataChanged();
     return true;
   });
 
@@ -29,6 +30,7 @@ export function registerDataIpc({
     await saveLogs(next);
     const bridge = getSyncBridge();
     if (bridge) bridge.markDirty('daily_logs');
+    if (onDataChanged) onDataChanged();
     return true;
   });
 
@@ -40,6 +42,12 @@ export function registerDataIpc({
     assertWritable('settings');
     const previous = getSettings();
     const merged = Object.assign({}, previous, next || {});
+    // lastReminded 归主进程所有：渲染层整份快照不得覆盖提醒/去重状态
+    if (Object.prototype.hasOwnProperty.call(previous, 'lastReminded')) {
+      merged.lastReminded = previous.lastReminded;
+    } else {
+      delete merged.lastReminded;
+    }
     // 壁纸穿透态已移除：清理历史 settings.json 里可能残留的废弃字段
     merged.widget = Object.assign({}, merged.widget || {});
     delete merged.widget.clickThrough;

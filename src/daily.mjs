@@ -1,6 +1,7 @@
 // 日报渲染与自动保存（Phase 2 切片）：依赖注入工厂，逻辑可单测。
 export function createDaily({
   getState, getD, RP, el, clear, dateLongCN, writeApi, copyText, showToast,
+  markUsage, onSaved,
   document: doc, setTimeout: schedule, clearTimeout: cancel, consoleError
 }) {
   const setTimer = schedule || ((fn, ms) => setTimeout(fn, ms));
@@ -87,6 +88,8 @@ export function createDaily({
     }
 
     setSaveHint(D['daily-hint'], '已自动保存', true);
+    if (date === state.today && entry.progress.trim() && markUsage) markUsage('daily-close');
+    if (onSaved) onSaved(entry);
     if (dailyHintTimer) clearTimer(dailyHintTimer);
     dailyHintTimer = setTimer(function () {
       setSaveHint(getD()['daily-hint'], '输入后自动保存', false);
@@ -115,5 +118,31 @@ export function createDaily({
     }
   }
 
-  return { renderDaily, renderDailySummary, setSaveHint, scheduleDailySave, flushDailySave, goDaily, copyDaily };
+  async function saveInlineProgress(text) {
+    await flushDailySave();
+    const state = getState();
+    const value = String(text || '').trim();
+    if (!value) return false;
+
+    const date = state.today;
+    const current = state.logs[date] || {};
+    const entry = {
+      date: date,
+      progress: value,
+      issues: current.issues || '',
+      plan: current.plan || '',
+      updatedAt: new Date().toISOString()
+    };
+    state.logs[date] = entry;
+    if (!await writeApi('saveLogs', state.logs)) {
+      showToast('保存失败，请重试', 'error');
+      return false;
+    }
+    if (markUsage) markUsage('daily-close');
+    if (onSaved) onSaved(entry);
+    showToast('已记录今日进展', 'ok');
+    return true;
+  }
+
+  return { renderDaily, renderDailySummary, setSaveHint, scheduleDailySave, flushDailySave, goDaily, copyDaily, saveInlineProgress };
 }

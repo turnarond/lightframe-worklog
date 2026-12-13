@@ -44,6 +44,7 @@ function harness(overrides) {
     setDataBusy: (v) => { state.dataBusy = v; },
     applyAllSettings: () => calls.push('applySettings'),
     sendToMain: (ch) => calls.push('send:' + ch),
+    onTrayRefresh: () => calls.push('trayRefresh'),
     dialog: { showSaveDialog: async () => ({ canceled: false, filePath: 'C:\\out.json' }) },
     shell: { openPath: async () => calls.push('openPath') },
     fsp: { writeFile: async () => calls.push('writeFile'), readFile: async () => '{"x":1}' },
@@ -102,6 +103,7 @@ test('backup:restore: 恢复后重载状态、暂停同步、复位 dataBusy', a
   assert.equal(state.tasksCache.length, 1);
   assert.ok(calls.includes('saveMeta'));
   assert.ok(calls.includes('send:refresh'));
+  assert.ok(calls.includes('trayRefresh'), '恢复后应刷新托盘状态');
 });
 
 test('backup:restore: 数据集替换后清空冲突记录', async () => {

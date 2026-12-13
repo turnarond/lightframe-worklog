@@ -1,7 +1,7 @@
 // preload —— 仅通过 contextBridge 暴露窄接口，不泄露 ipcRenderer
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // v2.7 Markdown 渲染：markdown-it 产 HTML，DOMPurify 在渲染进程经真实 DOM 二次净化防 XSS
 let MarkdownLib = null, MarkdownIt = null, DOMPurify = null;
@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('api', {
   getDataStatus: function () { return ipcRenderer.invoke('data:status'); },
   resumeSync: function () { return ipcRenderer.invoke('sync:resume'); },
 
+  // 回访使用度（仅本地计数）
+  markUsage: function (type) { return ipcRenderer.invoke('usage:mark', type); },
+  getUsageSummary: function () { return ipcRenderer.invoke('usage:summary'); },
+  dismissInlineNudge: function (date) { return ipcRenderer.invoke('engagement:dismiss-inline', date); },
+
   // 多设备同步（同步码）
   syncApply: function (payload) { return ipcRenderer.invoke('sync:apply', payload); },
   syncClear: function () { return ipcRenderer.invoke('sync:clear'); },
@@ -47,6 +52,11 @@ contextBridge.exposeInMainWorld('api', {
 
   // 应用动作
   copyText: function (text) { return ipcRenderer.invoke('app:copy', text); },
+  readClipboardText: function () { return ipcRenderer.invoke('app:readClipboardText'); },
+  // 拖入的 File → 本地路径（Electron 32+ 用 webUtils，file.path 已移除）
+  getPathForFile: function (file) {
+    try { return webUtils.getPathForFile(file) || ''; } catch (e) { return ''; }
+  },
   quit: function () { return ipcRenderer.invoke('app:quit'); },
   hideWindow: function () { return ipcRenderer.invoke('window:hide'); },
   showWindow: function () { return ipcRenderer.invoke('window:show'); },

@@ -66,6 +66,13 @@
     <div class="w-today-h"><span id="w-todayLabel">今日任务</span> <span id="w-todayCount"></span></div>
     <div class="w-tlist" id="w-tlist"></div>
   </div>
+  <section class="w-daily-nudge" id="w-daily-nudge" hidden>
+    <span class="w-daily-nudge-text" id="w-daily-nudge-text"></span>
+    <input id="w-daily-progress" type="text" maxlength="240" placeholder="写一句今天完成了什么…" />
+    <button id="w-daily-save" type="button">记下</button>
+    <button id="w-daily-detail" type="button">详细</button>
+    <button id="w-daily-dismiss" type="button" aria-label="今天不再显示">×</button>
+  </section>
   <div class="w-cal" id="w-cal">
     <div class="w-calnav">
       <button class="w-nav" id="w-prev" type="button" aria-label="上个月">‹</button>
@@ -264,10 +271,19 @@
           <input type="text" id="set-hotkey" spellcheck="false" aria-label="速记快捷键，如 Ctrl+Shift+Space" />
         </div>
         <div class="set-row">
+          <span class="lbl">打开速记时带入剪贴板</span>
+          <input type="checkbox" class="switch" id="set-capture-clipboard" aria-label="打开速记时带入剪贴板" />
+        </div>
+        <div class="set-row">
           <span class="lbl">挂件位置</span>
           <button class="btn-mini" id="set-reset-pos" type="button">复位到屏幕中心</button>
         </div>
         <p class="set-tip">改完按回车生效；若组合键无效或被占用，会自动退回 Ctrl+Shift+Space。</p>
+      </section>
+
+      <section class="set-block" id="engagement-block">
+        <h3>回访</h3>
+        <p class="set-tip" id="usage-summary">暂无使用记录</p>
       </section>
 
       <section class="set-block" id="sync-block">
@@ -340,6 +356,16 @@
   <div class="backup-actions">
     <button class="btn-mini" id="data-error-restore" type="button">从备份恢复</button>
     <button class="btn-mini" id="data-error-export" type="button">导出原文件</button>
+  </div>
+</div>
+
+<!-- ===== 命令面板 ===== -->
+<div class="palette" id="palette" hidden>
+  <div class="palette-backdrop" id="palette-backdrop"></div>
+  <div class="palette-card" role="dialog" aria-modal="true" aria-label="命令面板">
+    <input id="palette-input" type="text" placeholder="搜索任务或输入命令…" aria-label="命令" autocomplete="off" />
+    <div id="palette-list" class="palette-list" role="listbox" aria-label="命令候选"></div>
+    <p class="palette-hint">↑↓ 选择 · Enter 执行 · Esc 关闭</p>
   </div>
 </div>
 

@@ -11,6 +11,10 @@ import { fmtBackupTime, backupStatusText, backupItemMeta, corruptKeys, corruptTe
 import { clockText, headerDateText, pinButtonAttrs, validTab, categoryFallback } from './headerDisplay.mjs';
 import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
 import { parseQuickInput } from './quickParse.mjs';
+import { appendPathsToDetails } from './captureInput.mjs';
+import { buildCommands, rankCommands } from './commandPalette.mjs';
+import { shouldShowDailyPrompt } from './engagement.mjs';
+import { applyDayRollover } from './dayRollover.mjs';
 
 (function () {
   'use strict';
@@ -80,6 +84,10 @@ import { parseQuickInput } from './quickParse.mjs';
     syncState: '',        // configuring | offline | syncing | synced | error
     syncPending: 0,       // 待推送本地改动条数
     conflicts: [],        // 同步冲突快照（conflicts.json）
+    qaAttachments: [],    // 速记条拖入的文件/文件夹路径（提交时写入任务详情）
+    paletteIndex: 0,      // 命令面板当前选中项
+    paletteItems: [],     // 命令面板当前候选
+    paletteReturn: null,  // 命令面板打开前的焦点元素
     tasks: [],
     logs: {},
     today: TM.todayString(),
@@ -153,6 +161,16 @@ import { parseQuickInput } from './quickParse.mjs';
   var writeApi = ipc.writeApi;
   function copyText(text, okMessage) { return ipc.copyText(text, okMessage); }
 
+  // 使用度计数只是统计，不阻塞主流程；失败静默丢弃，不产生 console.error
+  function markUsage(type) {
+    if (typeof bridge.markUsage !== 'function') return Promise.resolve();
+    try {
+      var result = bridge.markUsage(type);
+      if (result && typeof result.then === 'function') return result.catch(function () {});
+      return Promise.resolve();
+    } catch (e) { return Promise.resolve(); }
+  }
+
   /* ============ 设置读写 ============ */
 
   function mergeSettings(raw) {
@@ -175,11 +193,47 @@ import { parseQuickInput } from './quickParse.mjs';
     if (D['head-date']) D['head-date'].textContent = headerDateText(state.today);
   }
 
-  // 顶栏实时时钟（HH:MM），每秒刷新一次
+  // 顶栏实时时钟（HH:MM），每秒刷新一次；分钟变化时重算日终条（17:00 后才可能出现）
+  var lastClockMinute = '';
+  var dayRolloverBusy = false;
+
+  // 跨天滚动是异步的（先落盘旧今天的日报），用 busy 标记防止下一秒的重叠触发
+  async function rolloverDayOnce() {
+    if (dayRolloverBusy) return;
+    dayRolloverBusy = true;
+    try {
+      var changed = await applyDayRollover({
+        today: TM.todayString(),
+        state: state,
+        flushDailySave: flushDailySave
+      });
+      if (!changed) return;
+      renderHeader();
+      renderTasks();
+      renderWidget();
+      renderDailyNudge();
+      if (state.tab === 'daily') renderDaily();
+    } finally {
+      dayRolloverBusy = false;
+    }
+  }
+
   function tickClock() {
     var text = clockText(new Date());
     if (D['head-clock']) D['head-clock'].textContent = text;
     if (D['w-clock']) D['w-clock'].textContent = text;
+    if (dayRolloverBusy) return;
+    if (TM.todayString() !== state.today) {
+      lastClockMinute = text;
+      rolloverDayOnce().catch(function (err) {
+        console.error('[光影] 跨天刷新失败', err);
+      });
+      return;
+    }
+    if (text !== lastClockMinute) {
+      lastClockMinute = text;
+      renderDailyNudge();
+    }
   }
 
   function startClock() {
@@ -293,7 +347,14 @@ import { parseQuickInput } from './quickParse.mjs';
       chip.textContent = text;
       D['qa-parse'].appendChild(chip);
     });
-    D['qa-parse'].hidden = labels.length === 0;
+    (state.qaAttachments || []).forEach(function (filePath) {
+      var chip = document.createElement('span');
+      chip.className = 'qa-chip qa-chip-file';
+      chip.textContent = '📎 ' + String(filePath).split(/[\\/]/).pop();
+      chip.title = filePath;
+      D['qa-parse'].appendChild(chip);
+    });
+    D['qa-parse'].hidden = labels.length === 0 && (state.qaAttachments || []).length === 0;
   }
 
   async function handleAdd(event) {
@@ -317,7 +378,8 @@ import { parseQuickInput } from './quickParse.mjs';
       title: title,
       category: category,
       priority: parsed.priority || state.addPriority,
-      dueDate: due || null
+      dueDate: due || null,
+      details: appendPathsToDetails('', state.qaAttachments)
     });
     if (!task) return;
 
@@ -325,6 +387,7 @@ import { parseQuickInput } from './quickParse.mjs';
     state.settings.lastCategory = category;
 
     titleInput.value = '';
+    state.qaAttachments = [];
     if (D['qa-category']) D['qa-category'].value = category;
     if (D['qa-parse']) { D['qa-parse'].hidden = true; D['qa-parse'].textContent = ''; }
     if (state.settings.widget.expanded) D['qa-date'].value = '';
@@ -336,7 +399,10 @@ import { parseQuickInput } from './quickParse.mjs';
     renderWidget();
     var saved = await writeApi('saveTasks', state.tasks);
     await persistSettings();
-    if (saved) showToast('已记下');
+    if (saved) {
+      showToast('已记下');
+      markUsage('capture').then(refreshUsageSummaryIfOpen);
+    }
     titleInput.focus();
   }
 
@@ -490,6 +556,7 @@ import { parseQuickInput } from './quickParse.mjs';
     var index = findIndex(id);
     if (index < 0) return;
     var task = state.tasks[index];
+    var completing = !task.done;
     // 完成时写入 completedOn（日报按它统计），不是 dueDate
     state.tasks[index] = task.done
       ? TM.uncompleteTask(task)
@@ -498,7 +565,10 @@ import { parseQuickInput } from './quickParse.mjs';
     renderWidget();
     if (state.tab === 'daily') renderDailySummary();
     if (state.tab === 'weekly') renderWeekly();
-    writeApi('saveTasks', state.tasks);
+    writeApi('saveTasks', state.tasks).then(function (saved) {
+      if (!saved || !completing) return;
+      markUsage('completion').then(refreshUsageSummaryIfOpen);
+    });
   }
 
   function updateTask(id, patch) {
@@ -603,6 +673,7 @@ import { parseQuickInput } from './quickParse.mjs';
   async function saveEditor() {
     var id = D['task-editor'].getAttribute('data-editing');
     if (!id) return;
+    var wasNew = !!D['task-editor'].getAttribute('data-new');
     var title = D['te-title'].value.trim();
     if (!title) {
       showToast('标题不能为空');
@@ -623,7 +694,11 @@ import { parseQuickInput } from './quickParse.mjs';
     renderWidget();
     if (state.tab === 'daily') renderDailySummary();
     if (state.tab === 'weekly') renderWeekly();
-    if (await writeApi('saveTasks', state.tasks)) showToast('已保存');
+    if (await writeApi('saveTasks', state.tasks)) {
+      showToast('已保存');
+      // 日历双击新建走的是编辑器保存路径，成功落盘后同样计一次捕获
+      if (wasNew) markUsage('capture').then(refreshUsageSummaryIfOpen);
+    }
   }
 
   async function deleteFromEditor() {
@@ -895,6 +970,7 @@ import { parseQuickInput } from './quickParse.mjs';
   function renderWidget() {
     renderWidgetCalendar();
     renderWidgetToday();
+    renderDailyNudge();
     fitWidgetHeight();
   }
 
@@ -972,7 +1048,8 @@ import { parseQuickInput } from './quickParse.mjs';
   var daily = createDaily({
     getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
     dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
-    showToast: showToast, document: document
+    showToast: showToast, document: document,
+    markUsage: markUsage, onSaved: onDailySaved
   });
   function renderDailySummary() { return daily.renderDailySummary(); }
   function renderDaily() { return daily.renderDaily(); }
@@ -980,6 +1057,70 @@ import { parseQuickInput } from './quickParse.mjs';
   function flushDailySave() { return daily.flushDailySave(); }
   function goDaily(dateStr) { return daily.goDaily(dateStr); }
   function copyDaily() { return daily.copyDaily(); }
+
+  /* ============ 收起态日终条（一句话日报） ============ */
+
+  var lastNudgeVisible = false;
+  function renderDailyNudge() {
+    var node = D['w-daily-nudge'];
+    if (!node) return;
+    var entry = state.logs[state.today] || {};
+    var last = state.settings.lastReminded || {};
+    var show = shouldShowDailyPrompt({
+      now: new Date(), today: state.today, progress: entry.progress || '',
+      dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
+    });
+    var changed = show !== lastNudgeVisible;
+    lastNudgeVisible = show;
+    node.hidden = !show;
+    // 供样式收窄今日块高度；展开态或隐藏时一律移除
+    document.body.classList.toggle('has-daily-nudge', show);
+    if (!show) {
+      // 时刻切换（如 tickClock）也需要按新高度重排窗口，否则日历会被裁掉
+      if (changed) fitWidgetHeight();
+      return;
+    }
+    var count = state.tasks.filter(function (task) {
+      return !task.deletedAt && task.completedOn === state.today;
+    }).length;
+    D['w-daily-nudge-text'].textContent = count
+      ? '今天完成 ' + count + ' 件，写一句进展'
+      : '写一句今日进展';
+    if (changed) fitWidgetHeight();
+  }
+
+  async function saveInlineDaily() {
+    var input = D['w-daily-progress'];
+    if (!input) return;
+    // 空输入不触发保存，也就不会顺带把日报面板里的未落盘内容冲掉
+    if (!String(input.value || '').trim()) return;
+    var ok = await daily.saveInlineProgress(input.value);
+    if (ok) {
+      input.value = '';
+      renderDailyNudge();
+    }
+  }
+
+  // 日报保存回调：一句话写入的永远是今天；日报视图正停在今天且可见时同步刷新
+  function onDailySaved() {
+    renderDailyNudge();
+    if (state.tab === 'daily' && state.dailyDate === state.today) renderDaily();
+  }
+
+  function dismissDailyNudge() {
+    var date = state.today;
+    // 只改本地这一个去重字段用于立即隐藏；落盘走独立 IPC，避免拿旧 settings 覆盖主进程状态
+    state.settings.lastReminded = Object.assign({}, state.settings.lastReminded, {
+      inlineDismissedDate: date
+    });
+    renderDailyNudge();
+    if (typeof bridge.dismissInlineNudge === 'function') {
+      try {
+        var result = bridge.dismissInlineNudge(date);
+        if (result && typeof result.catch === 'function') result.catch(function () {});
+      } catch (e) { /* 忽略 */ }
+    }
+  }
 
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
@@ -1107,6 +1248,24 @@ import { parseQuickInput } from './quickParse.mjs';
     }
   }
 
+  function refreshUsageSummaryIfOpen() {
+    if (D['settings-modal'] && !D['settings-modal'].hidden) renderUsageSummary();
+  }
+
+  async function renderUsageSummary() {
+    var node = D['usage-summary'];
+    if (!node) return;
+    try {
+      var s = await bridge.getUsageSummary();
+      if (!s) throw new Error('no summary');
+      node.textContent = '近 7 天使用 ' + s.last7.activeDays + ' 天 · 捕获 ' +
+        s.last7.captures + ' 条 · 日终收口 ' + s.last7.dailyCloses +
+        ' 天；近 28 天使用 ' + s.last28.activeDays + ' 天';
+    } catch (err) {
+      node.textContent = '暂无使用记录';
+    }
+  }
+
   function renderSettings() {
     var settings = state.settings;
 
@@ -1124,6 +1283,9 @@ import { parseQuickInput } from './quickParse.mjs';
     D['set-launch'].checked = !!settings.launchAtLogin;
     D['set-tray'].checked = !!settings.closeToTray;
     D['set-hotkey'].value = settings.hotkey || 'Ctrl+Shift+Space';
+    if (D['set-capture-clipboard']) {
+      D['set-capture-clipboard'].checked = !!(settings.capture && settings.capture.clipboardPrefill);
+    }
     if (D['set-opacity']) {
       D['set-opacity'].value = settings.widget.opacity;
       if (D['set-opacity-val']) D['set-opacity-val'].textContent = Math.round(settings.widget.opacity * 100) + '%';
@@ -1138,6 +1300,7 @@ import { parseQuickInput } from './quickParse.mjs';
     renderVersion();
     renderSyncArea();
     renderBackupArea();
+    renderUsageSummary();
   }
 
   // ---------- 多设备同步（同步码） ----------
@@ -1333,6 +1496,71 @@ import { parseQuickInput } from './quickParse.mjs';
     await loadConflicts();
   }
 
+  // ---------- 命令面板（Ctrl+K） ----------
+  function paletteCommands() {
+    return buildCommands({ tasks: state.tasks });
+  }
+
+  function renderPalette() {
+    if (!D['palette-list'] || !D['palette-input']) return;
+    var items = rankCommands(D['palette-input'].value, paletteCommands(), 10);
+    state.paletteItems = items;
+    if (state.paletteIndex >= items.length) state.paletteIndex = Math.max(0, items.length - 1);
+    D['palette-list'].textContent = '';
+    items.forEach(function (cmd, i) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'palette-item' + (i === state.paletteIndex ? ' active' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === state.paletteIndex));
+      var label = document.createElement('span');
+      label.className = 'palette-label';
+      label.textContent = cmd.label;
+      var hint = document.createElement('span');
+      hint.className = 'palette-hint-text';
+      hint.textContent = cmd.hint || '';
+      row.appendChild(label);
+      row.appendChild(hint);
+      row.addEventListener('click', function () { runPalette(cmd); });
+      D['palette-list'].appendChild(row);
+    });
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'set-tip';
+      empty.textContent = '没有匹配的命令';
+      D['palette-list'].appendChild(empty);
+    }
+  }
+
+  function openPalette() {
+    if (!D['palette']) return;
+    state.paletteReturn = document.activeElement;
+    D['palette'].hidden = false;
+    D['palette-input'].value = '';
+    state.paletteIndex = 0;
+    renderPalette();
+    D['palette-input'].focus();
+  }
+
+  function closePalette() {
+    if (!D['palette']) return;
+    D['palette'].hidden = true;
+    var back = state.paletteReturn;
+    state.paletteReturn = null;
+    if (back && typeof back.focus === 'function') back.focus();
+  }
+
+  function runPalette(cmd) {
+    if (!cmd) return;
+    closePalette();
+    var action = cmd.action || {};
+    if (action.type === 'tab') switchTab(action.tab);
+    else if (action.type === 'today') { setViewDay(state.today); switchTab('task'); }
+    else if (action.type === 'settings') openSettings();
+    else if (action.type === 'expand') toggleExpand();
+    else if (action.type === 'task') openEditor(action.id);
+  }
+
   function openSettings() {
     renderSettings();
     D['settings-modal'].hidden = false;
@@ -1494,6 +1722,16 @@ import { parseQuickInput } from './quickParse.mjs';
       if (typeof bridge.quit === 'function') { try { bridge.quit(); } catch (e) { /* 忽略 */ } }
     });
     D['w-settings'].addEventListener('click', openSettings);
+    if (D['w-daily-nudge']) {
+      D['w-daily-save'].addEventListener('click', saveInlineDaily);
+      D['w-daily-progress'].addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        saveInlineDaily();
+      });
+      D['w-daily-detail'].addEventListener('click', function () { openView('daily'); });
+      D['w-daily-dismiss'].addEventListener('click', dismissDailyNudge);
+    }
     D['sync-apply'].addEventListener('click', applySyncCode);
     D['sync-generate'].addEventListener('click', generateSyncCode);
     D['sync-copy'].addEventListener('click', copySyncCode);
@@ -1510,7 +1748,62 @@ import { parseQuickInput } from './quickParse.mjs';
     }
     if (D['conflict-clear']) D['conflict-clear'].addEventListener('click', clearConflicts);
 
+    if (D['palette-input']) {
+      D['palette-input'].addEventListener('input', function () {
+        state.paletteIndex = 0;
+        renderPalette();
+      });
+      D['palette-input'].addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          state.paletteIndex = Math.min(state.paletteIndex + 1, Math.max(0, state.paletteItems.length - 1));
+          renderPalette();
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          state.paletteIndex = Math.max(state.paletteIndex - 1, 0);
+          renderPalette();
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          runPalette(state.paletteItems[state.paletteIndex]);
+        }
+      });
+    }
+    if (D['palette-backdrop']) D['palette-backdrop'].addEventListener('click', closePalette);
+    document.addEventListener('keydown', function (event) {
+      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 'k') {
+        event.preventDefault();
+        if (D['palette'] && D['palette'].hidden) openPalette();
+        else closePalette();
+      }
+    });
+
     if (D['qa-title']) D['qa-title'].addEventListener('input', renderQuickParse);
+    if (D['quickadd']) {
+      // 只拦截文件拖入：普通文本拖放保留原生行为
+      var hasFiles = function (event) {
+        var dt = event.dataTransfer;
+        return !!(dt && Array.prototype.indexOf.call(dt.types || [], 'Files') >= 0);
+      };
+      document.addEventListener('dragover', function (event) { if (hasFiles(event)) event.preventDefault(); });
+      document.addEventListener('drop', function (event) { if (hasFiles(event)) event.preventDefault(); });
+      D['quickadd'].addEventListener('dragover', function (event) {
+        if (hasFiles(event)) event.preventDefault();
+      });
+      D['quickadd'].addEventListener('drop', function (event) {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        var files = event.dataTransfer && event.dataTransfer.files
+          ? Array.prototype.slice.call(event.dataTransfer.files) : [];
+        var paths = files.map(function (file) {
+          return typeof bridge.getPathForFile === 'function' ? bridge.getPathForFile(file) : '';
+        }).filter(Boolean);
+        if (!paths.length) return;
+        var merged = (state.qaAttachments || []).slice();
+        paths.forEach(function (p) { if (merged.indexOf(p) < 0) merged.push(p); });
+        state.qaAttachments = merged;
+        renderQuickParse();
+      });
+    }
 
     D['backup-enabled'].addEventListener('change', async function () {
       state.settings.backup = Object.assign({}, state.settings.backup, {
@@ -1606,6 +1899,21 @@ import { parseQuickInput } from './quickParse.mjs';
     D['set-tray'].addEventListener('change', function () {
       patchSettings({ closeToTray: this.checked });
     });
+    if (D['set-capture-clipboard']) {
+      D['set-capture-clipboard'].addEventListener('change', async function () {
+        var box = this;
+        var previous = !!(state.settings.capture && state.settings.capture.clipboardPrefill);
+        state.settings.capture = Object.assign({ clipboardPrefill: false }, state.settings.capture, {
+          clipboardPrefill: box.checked
+        });
+        var saved = await apiCall('saveSettings', null, state.settings);
+        if (!saved) {
+          box.checked = previous;
+          state.settings.capture.clipboardPrefill = previous;
+          showToast('保存设置失败', 'error');
+        }
+      });
+    }
     if (D['set-opacity']) {
       D['set-opacity'].addEventListener('input', function () {
         var v = parseFloat(this.value);
@@ -1653,10 +1961,12 @@ import { parseQuickInput } from './quickParse.mjs';
       D['check-update'].addEventListener('click', function () { checkForUpdate(); });
     }
 
-    // Esc 关弹窗 / 菜单
+    // Esc 关弹窗 / 菜单 / 命令面板
     document.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
-      if (D['w-menu'] && !D['w-menu'].hidden) {
+      if (D['palette'] && !D['palette'].hidden) {
+        closePalette();
+      } else if (D['w-menu'] && !D['w-menu'].hidden) {
         D['w-menu'].hidden = true;
         D['w-more'].setAttribute('aria-expanded', 'false');
         D['w-more'].focus();
@@ -1708,7 +2018,10 @@ import { parseQuickInput } from './quickParse.mjs';
       'w-handle', 'w-clock', 'w-expand', 'w-tray', 'w-more', 'w-menu', 'w-quit', 'w-settings',
       'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
       'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
-      'set-launch', 'set-tray', 'set-hotkey', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'w-daily-nudge', 'w-daily-nudge-text', 'w-daily-progress', 'w-daily-save', 'w-daily-detail', 'w-daily-dismiss',
+      'usage-summary',
+      'set-launch', 'set-tray', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'palette', 'palette-backdrop', 'palette-input', 'palette-list',
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
       'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',

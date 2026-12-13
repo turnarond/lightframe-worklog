@@ -1,15 +1,24 @@
 // 主进程托盘逻辑（Phase 2 切片）：菜单模板纯函数 + 依赖注入的 createTray。
-export function buildTrayTemplate({ onShow, onOpenTab, onQuit, onQuickAdd }) {
+export function buildTrayTemplate({ onShow, onOpenTab, onQuit, onQuickAdd, labels }) {
+  const text = labels || {};
   return [
     { label: '快速记一条', click: function () { if (onQuickAdd) onQuickAdd(); } },
     { label: '显示主窗口', click: function () { onShow(); } },
     { type: 'separator' },
-    { label: '今日任务', click: function () { onOpenTab('task'); } },
-    { label: '今天日报', click: function () { onOpenTab('daily'); } },
+    { label: text.task || '今日任务', click: function () { onOpenTab('task'); } },
+    { label: text.daily || '今天日报', click: function () { onOpenTab('daily'); } },
     { label: '本周周报', click: function () { onOpenTab('weekly'); } },
     { type: 'separator' },
     { label: '退出', click: function () { onQuit(); } }
   ];
+}
+
+export function refreshTray(tray, options) {
+  if (!tray) return;
+  if (options.tooltip && typeof tray.setToolTip === 'function') tray.setToolTip(options.tooltip);
+  if (typeof options.buildMenu === 'function' && typeof tray.setContextMenu === 'function') {
+    tray.setContextMenu(options.buildMenu(options.labels || {}));
+  }
 }
 
 export function createTray({ Tray, Menu, loadIcon, getMainWindow, onShow, onOpenTab, onQuit, buildMenu, onTrayError }) {

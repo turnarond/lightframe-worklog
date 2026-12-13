@@ -22,19 +22,21 @@ const {
 
 const {
   createTaskStore, createLogStore, createSettingsStore, createSyncMetaStore, createConflictStore,
-  defaultSyncMeta, DEFAULT_SETTINGS
+  createUsageStore, defaultSyncMeta, DEFAULT_SETTINGS
 } = require('./src/store.js');
 const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
 const { createSyncBridge } = require('./src/syncBridge.js');
 const { normalizeStartupSettings } = require('./src/startupSettings.js');
 const SyncCode = require('./src/syncCode.js');
+const { summarizeUsage, computeTodayStatus, formatTrayTooltip, buildTrayLabels } = require('./src/engagement.mjs');
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
-const { createTray, buildTrayTemplate } = require('./main/tray.mjs');
+const { createTray, buildTrayTemplate, refreshTray } = require('./main/tray.mjs');
 const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
 const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
+const { registerEngagementIpc } = require('./main/ipc-engagement.mjs');
 const { registerBackupIpc } = require('./main/ipc-backup.mjs');
 const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
@@ -93,6 +95,8 @@ let syncMetaStore = null;
 let conflictStore = null;
 let conflictService = null;
 let backupManager = null;
+let usageStore = null;
+let lastSyncState = { state: 'idle', pending: 0 };
 let dataBusy = false;
 
 const dataStatus = { tasks: null, logs: null, settings: null };
@@ -138,6 +142,8 @@ function createMainWindow() {
   }
 
   mainWindow.loadFile('index.html');
+  // 应用内不做任何导航（拖入文件也不应替换界面）；外链一律交给 shell
+  mainWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
   mainWindow.setAlwaysOnTop(true);
 
   // 启动一律为普通可交互窗口；显式复位，防止任何历史路径遗留 OS 级鼠标穿透
@@ -168,29 +174,36 @@ function createMainWindow() {
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createMainWindow();
-    return;
+  } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   }
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  markUsage('open');
 }
 
-// 同步状态同时反映到托盘 tooltip（模块内的 sendToMain 也会经过这里）
-function updateTrayTooltip(payload) {
+// 同步状态计入托盘 tooltip（模块内的 sendToMain 也会经过这里）
+function refreshTrayStatus() {
   if (!tray) return;
-  const labels = {
-    configuring: '未配置同步', idle: '未启用同步', paused: '同步已暂停',
-    offline: '离线', syncing: '同步中…', synced: '已同步', error: '同步失败'
-  };
-  let text = '光影工作志 · ' + (labels[payload && payload.state] || '未启用同步');
-  if (payload && typeof payload.pending === 'number' && payload.pending > 0) {
-    text += ' · 待推送 ' + payload.pending + ' 条';
+  if (typeof tray.isDestroyed === 'function' && tray.isDestroyed()) return;
+  try {
+    const today = todayString();
+    const status = computeTodayStatus(tasksCache, logsCache[today], today);
+    refreshTray(tray, {
+      tooltip: formatTrayTooltip(status, lastSyncState),
+      labels: buildTrayLabels(status),
+      buildMenu: makeTrayMenu
+    });
+  } catch (err) {
+    console.warn('[tray] 刷新状态失败：', err && err.message);
   }
-  try { tray.setToolTip(text); } catch (err) { /* 忽略 */ }
 }
 
 function sendToMain(channel, payload) {
-  if (channel === 'sync:status') updateTrayTooltip(payload);
+  if (channel === 'sync:status') {
+    lastSyncState = payload || {};
+    refreshTrayStatus();
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
@@ -205,6 +218,8 @@ function showQuickAdd() {
     }));
 
     quickAddWindow.loadFile('quick-add.html');
+    // 速记窗同样禁止应用内导航
+    quickAddWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
     quickAddWindow.setMenu(null);
 
     quickAddWindow.once('ready-to-show', function () {
@@ -212,6 +227,7 @@ function showQuickAdd() {
       quickAddWindow.center();
       quickAddWindow.show();
       quickAddWindow.focus();
+      markUsage('open');
     });
 
     // 失焦不在此处处理：由页面判断（原生下拉弹出时会短暂失焦）
@@ -223,16 +239,18 @@ function showQuickAdd() {
     quickAddWindow.center();
     quickAddWindow.show();
     quickAddWindow.focus();
+    markUsage('open');
   }
 }
 
 // ---------- 托盘（逻辑在 main/tray.mjs） ----------
-function makeTrayMenu() {
+function makeTrayMenu(labels) {
   return Menu.buildFromTemplate(buildTrayTemplate({
     onShow: showMainWindow,
     onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
     onQuit: () => { app.isQuitting = true; app.quit(); },
-    onQuickAdd: showQuickAdd
+    onQuickAdd: showQuickAdd,
+    labels: labels
   }));
 }
 
@@ -247,6 +265,7 @@ function initTray() {
     onQuit: () => { app.isQuitting = true; app.quit(); },
     buildMenu: makeTrayMenu
   });
+  refreshTrayStatus();
 }
 
 // ---------- 系统设置应用 ----------
@@ -301,7 +320,7 @@ function applyAllSettings() {
   applyLoginItem(settings.launchAtLogin);
   const applied = applyHotkey(settings.hotkey);
   settings.hotkey = applied.key;
-  if (tray && !tray.isDestroyed()) tray.setContextMenu(makeTrayMenu());
+  refreshTrayStatus();
   return applied;
 }
 
@@ -318,13 +337,61 @@ function persistSettings() {
   });
 }
 
-// ---------- 提醒 ----------
-function notify(title, body) {
+// ---------- 使用度（仅本地计数：不同步、不进备份） ----------
+function getUsageSummary() {
+  return usageStore.load().then(function (data) {
+    const today = todayString();
+    return {
+      last7: summarizeUsage(data.days, today, 7),
+      last28: summarizeUsage(data.days, today, 28)
+    };
+  });
+}
+
+async function markUsage(type) {
+  if (!usageStore) return false;
   try {
-    if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return;
-    new Notification({ title: title, body: body, icon: loadIcon() }).show();
+    await usageStore.mark(type, new Date());
+    refreshTrayStatus();
+    return true;
   } catch (err) {
-    console.warn('[notify] 通知失败：', err && err.message);
+    console.warn('[usage] 写入失败：', err && err.message);
+    return false;
+  }
+}
+
+// ---------- 提醒 ----------
+function showToday() {
+  showMainWindow();
+  sendToMain('open-tab', 'task');
+}
+
+function notifyDaily(payload) {
+  try {
+    if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return false;
+    const status = (payload && payload.status) || {};
+    const parts = [];
+    if (status.dueToday) parts.push('今日到期 ' + status.dueToday + ' 项');
+    if (status.overdue) parts.push('逾期 ' + status.overdue + ' 项');
+    if (status.dailyBlank) parts.push('日报还没写');
+    // 稍后提醒不再带「稍后」动作，避免无限顺延
+    const actions = [{ type: 'button', text: '打开今日' }];
+    if (!payload || payload.kind !== 'snooze') actions.push({ type: 'button', text: '稍后 30 分钟' });
+    const notification = new Notification({
+      title: '每日回访',
+      body: parts.join('；') || '回来看看今天的进展',
+      actions: actions
+    });
+    notification.on('click', showToday);
+    notification.on('action', function (_event, index) {
+      if (index === 0) showToday();
+      else if (index === 1 && payload && typeof payload.onSnooze === 'function') payload.onSnooze(30);
+    });
+    notification.show();
+    return true;
+  } catch (err) {
+    console.warn('[notify] 日终提醒失败：', err && err.message);
+    return false;
   }
 }
 
@@ -397,7 +464,17 @@ function registerIpc() {
     saveLogs: (logs) => stores.logs.save(logs),
     persistSettingsStrict: persistSettingsStrict,
     applyAllSettings: applyAllSettings,
-    getSyncBridge: () => syncBridge
+    getSyncBridge: () => syncBridge,
+    onDataChanged: refreshTrayStatus
+  });
+
+  // 使用度 IPC（usage:*）与收起态日终条去重见 main/ipc-engagement.mjs
+  registerEngagementIpc({
+    ipcMain: ipcMain,
+    markUsage: markUsage,
+    getUsageSummary: getUsageSummary,
+    getSettings: () => settings,
+    persistSettings: persistSettingsStrict
   });
 
   // 同步类 IPC（sync:*）见 main/ipc-sync.mjs
@@ -443,7 +520,8 @@ function registerIpc() {
     fsp: fsp,
     path: path,
     getUserData: () => app.getPath('userData'),
-    onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve())
+    onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve()),
+    onTrayRefresh: refreshTrayStatus
   });
 
   // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs
@@ -493,6 +571,8 @@ async function bootstrap() {
     logs: createLogStore(path.join(userData, 'dailyLogs.json'), { beforeWrite: beforeWrite }),
     settings: createSettingsStore(path.join(userData, 'settings.json'), { beforeWrite: beforeWrite })
   };
+  // 使用度独立文件：只记计数与时间，不参与同步、不进自动备份
+  usageStore = createUsageStore(path.join(userData, 'usage.json'));
 
   // v3.0：本地 store 不变，新增 SyncEngine 桥接；登录后置 baseUrl/token 才会真正推送
   syncMetaStore = createSyncMetaStore(path.join(userData, 'syncmeta.json'), { beforeWrite: beforeWrite });
@@ -537,7 +617,10 @@ async function bootstrap() {
     getSettings: () => settings,
     persistSettingsStrict: persistSettingsStrict,
     markDirty: (type) => { if (syncBridge) syncBridge.markDirty(type); },
-    refresh: () => sendToMain('refresh'),
+    refresh: () => {
+      sendToMain('refresh');
+      refreshTrayStatus();
+    },
     now: () => Date.now(),
     assertWritable: assertWritable
   });
@@ -549,8 +632,9 @@ async function bootstrap() {
     getSettings: () => settings,
     getTasks: () => tasksCache,
     getLogs: () => logsCache,
-    notify: notify,
-    persistSettings: persistSettings
+    notifyDaily: notifyDaily,
+    persistSettings: persistSettings,
+    markUsage: markUsage
   });
 
   registerIpc();
