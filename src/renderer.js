@@ -1060,6 +1060,7 @@ import { applyDayRollover } from './dayRollover.mjs';
 
   /* ============ 收起态日终条（一句话日报） ============ */
 
+  var lastNudgeVisible = false;
   function renderDailyNudge() {
     var node = D['w-daily-nudge'];
     if (!node) return;
@@ -1069,16 +1070,23 @@ import { applyDayRollover } from './dayRollover.mjs';
       now: new Date(), today: state.today, progress: entry.progress || '',
       dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
     });
+    var changed = show !== lastNudgeVisible;
+    lastNudgeVisible = show;
     node.hidden = !show;
     // 供样式收窄今日块高度；展开态或隐藏时一律移除
     document.body.classList.toggle('has-daily-nudge', show);
-    if (!show) return;
+    if (!show) {
+      // 时刻切换（如 tickClock）也需要按新高度重排窗口，否则日历会被裁掉
+      if (changed) fitWidgetHeight();
+      return;
+    }
     var count = state.tasks.filter(function (task) {
       return !task.deletedAt && task.completedOn === state.today;
     }).length;
     D['w-daily-nudge-text'].textContent = count
       ? '今天完成 ' + count + ' 件，写一句进展'
       : '写一句今日进展';
+    if (changed) fitWidgetHeight();
   }
 
   async function saveInlineDaily() {

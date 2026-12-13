@@ -188,6 +188,24 @@ async function main() {
     results['日终条不与日期抬头重叠'] =
       await ev("(function(){var n=document.getElementById('w-daily-nudge');var m=document.querySelector('.w-mast');if(!n||!m)return false;var wasHidden=n.hidden;var wasExpanded=document.body.classList.contains('expanded');var wasHas=document.body.classList.contains('has-daily-nudge');document.body.classList.remove('expanded');document.body.classList.add('has-daily-nudge');n.hidden=false;var nb=n.getBoundingClientRect();var mb=m.getBoundingClientRect();var ok=nb.top>=mb.bottom-0.5;window.__nudgeBox={nudgeTop:nb.top,mastBottom:mb.bottom,gap:nb.top-mb.bottom,nudgeHeight:nb.height,mastHeight:mb.height};n.hidden=wasHidden;document.body.classList.toggle('expanded',wasExpanded);document.body.classList.toggle('has-daily-nudge',wasHas);return ok;})()");
     console.log('日终条布局诊断:', await ev("JSON.stringify(window.__nudgeBox || null)"));
+    // 高度回归：伪造时钟走 tickClock 的真实渲染路径显示日终条，验证窗口随之增高、日历不被裁切。
+    // 隐藏窗口下 Chromium 会推迟视口更新，故先显示窗口再量，结束后恢复隐藏。
+    try {
+      await ev("window.api.showWindow().then(function(){return true;})");
+      await sleep(700);
+      await ev("(function(){var R=window.Date;window.__smokeRealDate=R;var f=new R();f.setHours(9,0,0,0);window.__smokeFakeNow=f;window.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(window.__smokeFakeNow.getTime());}static now(){return window.__smokeFakeNow.getTime();}};document.getElementById('w-today').click();return true;})()");
+      await sleep(500);
+      await ev("(function(){window.__smokeFakeNow.setHours(18,0,0,0);return true;})()");
+      await sleep(1700);   // 等 tickClock 分钟变化触发 renderDailyNudge 与主进程调高
+      results['日终条显示后窗口随内容增高'] =
+        await ev("(function(){var n=document.getElementById('w-daily-nudge');var c=document.getElementById('w-cal');var r=c.getBoundingClientRect();window.__nudgeBox2={calBottom:r.bottom,innerHeight:window.innerHeight,nudgeVisible:!n.hidden,hasClass:document.body.classList.contains('has-daily-nudge'),bodyScrollHeight:document.body.scrollHeight};return !n.hidden && r.bottom<=window.innerHeight+1;})()");
+      console.log('日终条高度诊断:', await ev("JSON.stringify(window.__nudgeBox2 || null)"));
+    } finally {
+      await ev("(function(){if(window.__smokeRealDate){window.Date=window.__smokeRealDate;}document.getElementById('w-today').click();delete window.__smokeRealDate;delete window.__smokeFakeNow;delete window.__nudgeBox;delete window.__nudgeBox2;return true;})()");
+      await sleep(400);
+      await ev("window.api.hideWindow().then(function(){return true;})");
+      await sleep(300);
+    }
     results['收起态今日任务列表可见'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display!=='none' && l.querySelectorAll('.w-task').length>=1 && l.offsetHeight>0;})()");
     results['行内截止日触发器已挂载'] =
