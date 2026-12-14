@@ -178,3 +178,161 @@ test('createReminders: 22 点后、日报已写且无待办时不发', () => {
   reminders.check();
   assert.equal(sent.length, 0);
 });
+
+test('createReminders: 09:00 无任务发晨间提醒一次并写 morningDate', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = { lastReminded: {} };
+  let morning = 0;
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: () => true,
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 1);
+  assert.equal(settings.lastReminded.morningDate, '2026-12-14');
+  current = new Date(2026, 11, 14, 9, 1);
+  reminders.check();
+  assert.equal(morning, 1);
+});
+
+test('createReminders: 有今日任务时静默并写决策日期，随后删除任务也不再补发', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = { lastReminded: {} };
+  let morning = 0;
+  let tasks = [{ done: false, dueDate: '2026-12-14' }];
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => tasks,
+    getLogs: () => ({}),
+    notifyDaily: () => true,
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 0);
+  assert.equal(settings.lastReminded.morningDate, '2026-12-14');
+  tasks = [];
+  current = new Date(2026, 11, 14, 9, 5);
+  reminders.check();
+  assert.equal(morning, 0);
+});
+
+test('createReminders: 晨间通知失败不写状态，下轮可重试', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = { lastReminded: {} };
+  let calls = 0;
+  let accept = false;
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: () => true,
+    notifyMorning: () => { calls += 1; return accept; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(calls, 1);
+  assert.equal(settings.lastReminded.morningDate, undefined);
+  accept = true;
+  current = new Date(2026, 11, 14, 9, 1);
+  reminders.check();
+  assert.equal(calls, 2);
+  assert.equal(settings.lastReminded.morningDate, '2026-12-14');
+});
+
+test('createReminders: 关闭晨间提醒不影响 17:30 日终提醒', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = { morningReminder: false, lastReminded: {} };
+  let morning = 0;
+  const daily = [];
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [{ done: false, dueDate: '2026-12-14' }],
+    getLogs: () => ({}),
+    notifyDaily: (payload) => { daily.push(payload); return true; },
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 0);
+  assert.equal(settings.lastReminded.morningDate, undefined);
+  current = new Date(2026, 11, 14, 17, 30);
+  reminders.check();
+  assert.equal(daily.length, 1);
+  assert.equal(daily[0].kind, 'primary');
+  assert.equal(settings.lastReminded.nudgeDate, '2026-12-14');
+});
+
+test('createReminders: lastReminded 为 null/数组/原始值时替换为对象', () => {
+  for (const bad of [null, [], 'bad']) {
+    const current = new Date(2026, 11, 14, 9, 0);
+    const settings = { lastReminded: bad };
+    let morning = 0;
+    const reminders = createReminders({
+      isReady: () => true,
+      getSettings: () => settings,
+      getTasks: () => [],
+      getLogs: () => ({}),
+      notifyDaily: () => true,
+      notifyMorning: () => { morning += 1; return true; },
+      persistSettings: () => {},
+      markUsage: () => {},
+      now: () => current
+    });
+    reminders.check();
+    assert.equal(morning, 1);
+    assert.equal(typeof settings.lastReminded, 'object');
+    assert.equal(Array.isArray(settings.lastReminded), false);
+    assert.equal(settings.lastReminded.morningDate, '2026-12-14');
+  }
+});
+
+test('createReminders: 晨间提醒跨日重置，且与日终字段互不覆盖', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = { lastReminded: {} };
+  let morning = 0;
+  const daily = [];
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: (payload) => { daily.push(payload); return true; },
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 1);
+  current = new Date(2026, 11, 14, 17, 30);
+  reminders.check();
+  assert.equal(daily.length, 1);
+  assert.equal(settings.lastReminded.nudgeDate, '2026-12-14');
+  assert.equal(settings.lastReminded.morningDate, '2026-12-14');
+  current = new Date(2026, 11, 15, 9, 0);
+  reminders.check();
+  assert.equal(morning, 2);
+  assert.equal(settings.lastReminded.morningDate, '2026-12-15');
+});

@@ -242,6 +242,14 @@ async function main() {
     results['设置关闭按钮移开后恢复底色'] =
       await ev("getComputedStyle(document.getElementById('settings-close')).backgroundColor !== 'rgb(163, 74, 47)'");
     await ev("(function(){var s=document.getElementById('smoke-no-transition');if(s)s.remove();return true;})()");
+    results['晨间提醒开关默认开启'] =
+      await ev("(function(){var el=document.getElementById('set-morning-reminder');return !!el && el.checked===true;})()");
+    await ev("document.getElementById('set-morning-reminder').click(); true");
+    results['晨间提醒开关可关闭并落盘'] =
+      await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===false)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
+    await ev("document.getElementById('set-morning-reminder').click(); true");
+    results['晨间提醒开关可重新开启'] =
+      await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===true)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
     await sleep(150);
     results['手柄更多按钮命中区外扩'] =
@@ -317,6 +325,10 @@ async function main() {
     await sleep(700);
     results['外部跳转周报自动展开并切换'] =
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-weekly').getAttribute('aria-selected') === 'true'");
+    await ev("window.api.openTab('quickadd').then(function () { return true; })");
+    await sleep(700);
+    results['open-tab quickadd 展开任务页并聚焦速记框'] =
+      await ev("(function(){var t=document.getElementById('tab-task');var a=document.activeElement;return !document.getElementById('w-panel').hidden && t.getAttribute('aria-selected')==='true' && !!a && a.id==='qa-title';})()");
     results['不再依赖 Google Fonts 外链'] =
       await ev("document.querySelectorAll('link[href*=\"fonts.googleapis.com\"], link[href*=\"fonts.gstatic.com\"]').length === 0");
     results['display 字体真正启用 Fraunces'] =

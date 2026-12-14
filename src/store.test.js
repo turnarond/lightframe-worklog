@@ -32,6 +32,7 @@ test('DEFAULT_SETTINGS: 与 SPEC §3 一致', () => {
   assert.equal(S.DEFAULT_SETTINGS.launchAtLogin, true);
   assert.equal(S.DEFAULT_SETTINGS.alwaysOnTop, true);
   assert.equal(S.DEFAULT_SETTINGS.closeToTray, true);
+  assert.equal(S.DEFAULT_SETTINGS.morningReminder, true);
   assert.equal(S.DEFAULT_SETTINGS.hotkey, 'Ctrl+Shift+Space');
   assert.deepEqual(S.DEFAULT_SETTINGS.lastReminded, {});
   assert.deepEqual(S.DEFAULT_SETTINGS.weeklyPlans, {});

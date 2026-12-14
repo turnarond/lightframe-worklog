@@ -4,6 +4,8 @@ export function dateKey(date) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 function isBlank(value) {
   return !String(value || '').trim();
 }
@@ -58,6 +60,32 @@ export function shouldSendDailyNudge(input) {
     return { send: true, kind: 'snooze' };
   }
   return { send: false, kind: '' };
+}
+
+export function hasTodayWork(tasks, today) {
+  const day = typeof today === 'string' && ISO_DATE_RE.test(today) ? today : dateKey(today);
+  return (Array.isArray(tasks) ? tasks : []).some(function (task) {
+    if (!task || task.deletedAt) return false;
+    if (task.completedOn === day) return true;
+    if (!task.done && typeof task.dueDate === 'string' && ISO_DATE_RE.test(task.dueDate) && task.dueDate <= day) return true;
+    if (task.createdAt) {
+      const created = new Date(task.createdAt);
+      if (!Number.isNaN(created.getTime()) && dateKey(created) === day) return true;
+    }
+    return false;
+  });
+}
+
+export function shouldSendMorningReminder(input) {
+  const now = input.now;
+  const last = input.lastReminded || {};
+  if (input.enabled !== true) return { handled: false, send: false };
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  if (minutes < 9 * 60 || minutes >= 12 * 60) return { handled: false, send: false };
+  const today = dateKey(now);
+  if (last.morningDate === today) return { handled: false, send: false };
+  if (input.hasTodayWork) return { handled: true, send: false };
+  return { handled: true, send: true };
 }
 
 export function shouldShowDailyPrompt(input) {
