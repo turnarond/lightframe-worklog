@@ -242,6 +242,14 @@ async function main() {
     results['设置关闭按钮移开后恢复底色'] =
       await ev("getComputedStyle(document.getElementById('settings-close')).backgroundColor !== 'rgb(163, 74, 47)'");
     await ev("(function(){var s=document.getElementById('smoke-no-transition');if(s)s.remove();return true;})()");
+    results['晨间提醒开关默认开启'] =
+      await ev("(function(){var el=document.getElementById('set-morning-reminder');return !!el && el.checked===true;})()");
+    await ev("document.getElementById('set-morning-reminder').click(); true");
+    results['晨间提醒开关可关闭并落盘'] =
+      await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===false)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
+    await ev("document.getElementById('set-morning-reminder').click(); true");
+    results['晨间提醒开关可重新开启'] =
+      await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===true)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
     await sleep(150);
     results['手柄更多按钮命中区外扩'] =

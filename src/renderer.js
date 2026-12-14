@@ -49,6 +49,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     launchAtLogin: true,
     alwaysOnTop: true,
     closeToTray: true,
+    morningReminder: true,
     hotkey: 'Ctrl+Shift+Space',
     weeklyPlans: {},
     syncCode: '',
@@ -1288,6 +1289,9 @@ import { applyDayRollover } from './dayRollover.mjs';
 
     D['set-launch'].checked = !!settings.launchAtLogin;
     D['set-tray'].checked = !!settings.closeToTray;
+    if (D['set-morning-reminder']) {
+      D['set-morning-reminder'].checked = settings.morningReminder !== false;
+    }
     D['set-hotkey'].value = settings.hotkey || 'Ctrl+Shift+Space';
     if (D['set-capture-clipboard']) {
       D['set-capture-clipboard'].checked = !!(settings.capture && settings.capture.clipboardPrefill);
@@ -1905,6 +1909,18 @@ import { applyDayRollover } from './dayRollover.mjs';
     D['set-tray'].addEventListener('change', function () {
       patchSettings({ closeToTray: this.checked });
     });
+    if (D['set-morning-reminder']) {
+      D['set-morning-reminder'].addEventListener('change', async function () {
+        var box = this;
+        var previous = state.settings.morningReminder !== false;
+        state.settings.morningReminder = box.checked;
+        var saved = await apiCall('saveSettings', null, state.settings);
+        if (!saved) {
+          box.checked = previous;
+          state.settings.morningReminder = previous;
+        }
+      });
+    }
     if (D['set-capture-clipboard']) {
       D['set-capture-clipboard'].addEventListener('change', async function () {
         var box = this;
@@ -2026,7 +2042,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
       'w-daily-nudge', 'w-daily-nudge-text', 'w-daily-progress', 'w-daily-save', 'w-daily-detail', 'w-daily-dismiss',
       'usage-summary',
-      'set-launch', 'set-tray', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
       'palette', 'palette-backdrop', 'palette-input', 'palette-list',
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
