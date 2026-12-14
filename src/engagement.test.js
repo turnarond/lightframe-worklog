@@ -87,3 +87,38 @@ test('summarizeUsage: 空数据与非对象输入返回零值', () => {
   assert.deepEqual(E.summarizeUsage(null, today, 7), zero);
   assert.deepEqual(E.summarizeUsage('bad', today, 7), zero);
 });
+
+const isoAt = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi, 0, 0);
+
+test('hasTodayWork: 到期、逾期、今日新建、今日完成与非法值', () => {
+  const day = '2026-12-14';
+  assert.equal(E.hasTodayWork([], day), false);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: day }], day), true);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: '2026-12-13' }], day), true);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: '2026-12-15' }], day), false);
+  assert.equal(E.hasTodayWork([{ done: true, dueDate: day, completedOn: '2026-12-13' }], day), false);
+  assert.equal(E.hasTodayWork([{ done: true, dueDate: '2026-12-13', completedOn: day }], day), true);
+  // 今天新建（含无截止日 / 已完成）
+  const createdToday = new Date(2026, 11, 14, 0, 30, 0).toISOString();
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: null, createdAt: createdToday }], day), true);
+  assert.equal(E.hasTodayWork([{ done: true, dueDate: null, createdAt: createdToday, completedOn: '2026-12-13' }], day), true);
+  // 删除任务、空串/非法日期、非法 createdAt 与空输入一律忽略
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: day, deletedAt: 1 }], day), false);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: '' }], day), false);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: 'bad' }], day), false);
+  assert.equal(E.hasTodayWork([{ done: false, dueDate: null, createdAt: 'bad' }], day), false);
+  assert.equal(E.hasTodayWork(null, day), false);
+});
+
+test('shouldSendMorningReminder: 时间窗、去重、有任务静默与开关', () => {
+  const day = '2026-12-14';
+  const base = { enabled: true, lastReminded: {}, hasTodayWork: false };
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, now: isoAt(2026, 12, 14, 8, 59) }), { handled: false, send: false });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, now: isoAt(2026, 12, 14, 9, 0) }), { handled: true, send: true });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, now: isoAt(2026, 12, 14, 11, 59) }), { handled: true, send: true });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, now: isoAt(2026, 12, 14, 12, 0) }), { handled: false, send: false });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, hasTodayWork: true, now: isoAt(2026, 12, 14, 9, 30) }), { handled: true, send: false });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, lastReminded: { morningDate: day }, now: isoAt(2026, 12, 14, 9, 30) }), { handled: false, send: false });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, enabled: false, now: isoAt(2026, 12, 14, 9, 30) }), { handled: false, send: false });
+  assert.deepEqual(E.shouldSendMorningReminder({ ...base, lastReminded: { morningDate: '2026-12-13' }, now: isoAt(2026, 12, 14, 9, 30) }), { handled: true, send: true });
+});
