@@ -290,6 +290,12 @@ import { applyDayRollover } from './dayRollover.mjs';
   // 从收起态一步进入某个视图：先展开面板，再切 Tab。
   // 手柄快捷入口与托盘/主进程的 open-tab 共用，避免「点了没反应」。
   async function openView(tab) {
+    if (tab === 'quickadd') {
+      if (!state.settings.widget.expanded) await toggleExpand();
+      await switchTab('task');
+      if (D['qa-title']) D['qa-title'].focus();
+      return;
+    }
     if (!validTab(tab)) return;
     if (!state.settings.widget.expanded) await toggleExpand();
     await switchTab(tab);

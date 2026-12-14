@@ -88,6 +88,7 @@ let mainWindow = null;
 let quickAddWindow = null;
 let tray = null;
 let reminderTimer = null;
+let morningWarnDate = '';
 let syncTimer = null;
 let stores = null;
 let syncBridge = null;
@@ -395,6 +396,42 @@ function notifyDaily(payload) {
   }
 }
 
+function openQuickAdd() {
+  showMainWindow();
+  sendToMain('open-tab', 'quickadd');
+}
+
+function notifyMorning() {
+  try {
+    if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) {
+      const today = todayString();
+      if (morningWarnDate !== today) {
+        morningWarnDate = today;
+        console.warn('[notify] 晨间提醒不可用：系统通知不受支持');
+      }
+      return false;
+    }
+    const notification = new Notification({
+      title: '今日还没有任务',
+      body: '花 30 秒记一条今天的任务？',
+      actions: [{ type: 'button', text: '记一条' }]
+    });
+    notification.on('click', openQuickAdd);
+    notification.on('action', function (_event, index) {
+      if (index === 0) openQuickAdd();
+    });
+    notification.show();
+    return true;
+  } catch (err) {
+    const today = todayString();
+    if (morningWarnDate !== today) {
+      morningWarnDate = today;
+      console.warn('[notify] 晨间提醒失败：', err && err.message);
+    }
+    return false;
+  }
+}
+
 // ---------- 多设备同步（同步码） ----------
 async function updateLastSyncAt(ts) {
   if (!syncMetaStore) return;
@@ -633,6 +670,7 @@ async function bootstrap() {
     getTasks: () => tasksCache,
     getLogs: () => logsCache,
     notifyDaily: notifyDaily,
+    notifyMorning: notifyMorning,
     persistSettings: persistSettings,
     markUsage: markUsage
   });

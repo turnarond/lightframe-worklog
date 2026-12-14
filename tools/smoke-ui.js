@@ -317,6 +317,10 @@ async function main() {
     await sleep(700);
     results['外部跳转周报自动展开并切换'] =
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-weekly').getAttribute('aria-selected') === 'true'");
+    await ev("window.api.openTab('quickadd').then(function () { return true; })");
+    await sleep(700);
+    results['open-tab quickadd 展开任务页并聚焦速记框'] =
+      await ev("(function(){var t=document.getElementById('tab-task');var a=document.activeElement;return !document.getElementById('w-panel').hidden && t.getAttribute('aria-selected')==='true' && !!a && a.id==='qa-title';})()");
     results['不再依赖 Google Fonts 外链'] =
       await ev("document.querySelectorAll('link[href*=\"fonts.googleapis.com\"], link[href*=\"fonts.gstatic.com\"]').length === 0");
     results['display 字体真正启用 Fraunces'] =
