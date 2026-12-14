@@ -28,6 +28,8 @@ export function mergeSettings(raw, defaults) {
     launchAtLogin: typeof source.launchAtLogin === 'boolean' ? source.launchAtLogin : defaults.launchAtLogin,
     alwaysOnTop: typeof source.alwaysOnTop === 'boolean' ? source.alwaysOnTop : defaults.alwaysOnTop,
     closeToTray: typeof source.closeToTray === 'boolean' ? source.closeToTray : defaults.closeToTray,
+    morningReminder: typeof source.morningReminder === 'boolean'
+      ? source.morningReminder : defaults.morningReminder !== false,
     hotkey: source.hotkey || defaults.hotkey,
     lastReminded: source.lastReminded && typeof source.lastReminded === 'object' ? source.lastReminded : {},
     weeklyPlans: source.weeklyPlans && typeof source.weeklyPlans === 'object' && !Array.isArray(source.weeklyPlans)

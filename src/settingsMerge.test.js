@@ -9,6 +9,7 @@ const defaults = {
   launchAtLogin: true,
   alwaysOnTop: true,
   closeToTray: true,
+  morningReminder: true,
   hotkey: 'Ctrl+Shift+Space',
   weeklyPlans: {},
   syncCode: '',
@@ -73,4 +74,11 @@ test('mergeSettings: 不修改入参', () => {
   const raw = { categories: ['工作'], widget: { opacity: 0.5 } };
   M.mergeSettings(raw, defaults);
   assert.deepEqual(raw, { categories: ['工作'], widget: { opacity: 0.5 } });
+});
+
+test('mergeSettings: morningReminder 默认 true、保留 false、非布尔回落 true', () => {
+  assert.equal(M.mergeSettings({}, defaults).morningReminder, true);
+  assert.equal(M.mergeSettings({ morningReminder: false }, defaults).morningReminder, false);
+  assert.equal(M.mergeSettings({ morningReminder: 'yes' }, defaults).morningReminder, true);
+  assert.notEqual(M.mergeSettings({ morningReminder: false }, defaults).morningReminder, undefined);
 });

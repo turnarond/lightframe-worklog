@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS = {
   launchAtLogin: true,
   alwaysOnTop: true,
   closeToTray: true,
+  morningReminder: true,
   hotkey: 'Ctrl+Shift+Space',
   lastReminded: {},
   weeklyPlans: {},
