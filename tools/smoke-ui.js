@@ -132,6 +132,9 @@ async function main() {
     session = await connect();
     console.log('STEP CDP 已连接');
     const { send, ev, consoleErrors } = session;
+    // 点击/聚焦前判空：元素缺失时返回 false 让断言失败，不抛异常中断整支烟测。
+    const clickSel = (selector) => ev(`(function(){var e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.click();return true;})()`);
+    const focusSel = (selector) => ev(`(function(){var e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`);
     await send('Runtime.enable');
     await send('Page.enable');
     console.log('STEP CDP 域已启用');
@@ -244,10 +247,10 @@ async function main() {
     await ev("(function(){var s=document.getElementById('smoke-no-transition');if(s)s.remove();return true;})()");
     results['晨间提醒开关默认开启'] =
       await ev("(function(){var el=document.getElementById('set-morning-reminder');return !!el && el.checked===true;})()");
-    await ev("document.getElementById('set-morning-reminder').click(); true");
+    await clickSel('#set-morning-reminder');
     results['晨间提醒开关可关闭并落盘'] =
       await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===false)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
-    await ev("document.getElementById('set-morning-reminder').click(); true");
+    await clickSel('#set-morning-reminder');
     results['晨间提醒开关可重新开启'] =
       await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===true)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
@@ -255,17 +258,17 @@ async function main() {
     results['手柄更多按钮命中区外扩'] =
       await ev("(function(){var b=document.getElementById('w-more');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
     await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
-    await ev("document.querySelector('.task .date-trigger').click(); true");
+    await clickSel('.task .date-trigger');
     results['日期选择器渲染 42 格'] =
       await ev("document.querySelectorAll('.date-pop .dp-day').length === 42");
     results['日期选择器可外部点击关闭'] =
       await ev("(function(){var p=document.querySelector('.date-pop');if(!p)return false;document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));return !document.querySelector('.date-pop');})()");
-    await ev("document.querySelector('.group-done summary').click(); true");
+    await clickSel('.group-done summary');
     await sleep(200);
     results['已完成分组可展开'] = await ev("document.querySelector('.group-done').open === true");
-    await ev("document.getElementById('tab-daily').click(); true");
+    await clickSel('#tab-daily');
     await sleep(300);
-    await ev("document.getElementById('tab-task').click(); true");
+    await clickSel('#tab-task');
     await sleep(300);
     results['已完成分组展开态跨重渲染保留'] = await ev("document.querySelector('.group-done').open === true");
     results['手柄已移除日/周快捷按钮'] =
@@ -277,19 +280,19 @@ async function main() {
     results['手柄可拖区域占比不低于 40%'] = await ev("(function(){var h=document.getElementById('w-handle');var r=h.getBoundingClientRect();var y=r.top+r.height/2;var drag=0,total=0;for(var x=r.left+2;x<r.right-2;x+=2){var el=document.elementFromPoint(x,y);if(!el)continue;total++;if(getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag')drag++;}return total>0&&drag/total>=0.4;})()");
     results['手柄有隐藏到托盘一键按钮且可点击'] = await ev("(function(){var b=document.getElementById('w-tray');if(!b)return false;var cs=getComputedStyle(b);return cs.getPropertyValue('-webkit-app-region')==='no-drag'&&b.getAttribute('aria-label')==='隐藏到托盘';})()");
     results['更多菜单已移除隐藏到托盘项'] = await ev("!document.getElementById('w-hide') && !Array.prototype.some.call(document.querySelectorAll('#w-menu button'),function(b){return b.textContent.indexOf('隐藏到托盘')>=0;})");
-    await ev("document.getElementById('w-more').click(); true");
+    await clickSel('#w-more');
     results['更多菜单可打开'] = await ev("document.getElementById('w-menu').hidden === false");
-    await ev("document.getElementById('w-settings').click(); true");
+    await clickSel('#w-settings');
     await sleep(300);
     results['更多菜单设置入口可用'] = await ev("!document.getElementById('settings-modal').hidden");
-    await ev("document.getElementById('settings-close').click(); true");
+    await clickSel('#settings-close');
     results['设置关闭按钮可关闭设置'] = await ev("document.getElementById('settings-modal').hidden");
-    await ev("document.getElementById('w-more').click(); true");
-    await ev("document.getElementById('w-menu').click(); true");
+    await clickSel('#w-more');
+    await clickSel('#w-menu');
     results['更多菜单可关闭'] = await ev("document.getElementById('w-menu').hidden === true");
     results['收起态速记条默认单行'] =
       await ev("getComputedStyle(document.querySelector('.qa-controls')).display === 'none'");
-    await ev("document.getElementById('qa-title').focus(); true");
+    await focusSel('#qa-title');
     results['聚焦速记框后控件展开'] =
       await ev("getComputedStyle(document.querySelector('.qa-controls')).display !== 'none'");
     results['收起态任务有显式编辑按钮'] =
@@ -303,7 +306,7 @@ async function main() {
     await sleep(350);
     results['单一日期状态：选日后筛选条同步出现'] =
       await ev("!document.getElementById('filter-bar').hidden");
-    await ev("document.getElementById('w-today').click(); true");
+    await clickSel('#w-today');
     await sleep(350);
     results['单一日期状态：回到今天同步清筛选'] =
       await ev("document.getElementById('filter-bar').hidden");
@@ -313,7 +316,7 @@ async function main() {
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-daily').getAttribute('aria-selected') === 'true'");
     results['展开态挂件任务列表不重复渲染'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display==='none' && document.querySelectorAll('#task-groups .task').length>=1;})()");
-    await ev("document.querySelector('#task-groups .task .del').click(); true");
+    await clickSel('#task-groups .task .del');
     await sleep(500);
     results['删除后提供撤销入口'] = await ev("!!document.querySelector('.toast-action')");
     results['撤销提示可被鼠标点击'] =
