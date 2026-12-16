@@ -103,6 +103,19 @@ async function connect() {
 
 async function main() {
   fs.mkdirSync(SMOKE_USER_DATA, { recursive: true });
+  // 预置一条冲突快照，验证设置页「恢复本地版本」的真实链路
+  fs.writeFileSync(path.join(SMOKE_USER_DATA, 'conflicts.json'), JSON.stringify({
+    version: 1,
+    items: [{
+      type: 'tasks', key: 'smoke-conflict-restore', title: '冲突恢复任务', at: Date.now(),
+      local: {
+        id: 'smoke-conflict-restore', title: '本地版本', category: '工作', priority: 'mid',
+        dueDate: localToday, details: '', done: false, createdAt: new Date().toISOString(),
+        completedAt: null, completedOn: null, updatedAt: 1, deletedAt: null
+      },
+      remote: { id: 'smoke-conflict-restore', title: '远端版本', updatedAt: 2 }
+    }]
+  }), 'utf8');
   const appLog = [];
   const child = spawn(EXE, [
     '--user-data-dir=' + SMOKE_USER_DATA,
@@ -253,6 +266,8 @@ async function main() {
     await clickSel('#set-morning-reminder');
     results['晨间提醒开关可重新开启'] =
       await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===true)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
+    results['冲突中心可恢复本地版本'] =
+      await ev("(async function(){var old=window.confirm;window.confirm=function(){return true;};try{for(var i=0;i<20;i++){var items=document.querySelectorAll('#conflict-list .conflict-item');if(items.length)break;await new Promise(function(r){setTimeout(r,100);});}var items=document.querySelectorAll('#conflict-list .conflict-item');if(!items.length)return false;var btn=items[0].querySelector('.conflict-actions button');if(!btn)return false;btn.click();for(var n=0;n<30;n++){await new Promise(function(r){setTimeout(r,100);});var left=await window.api.listConflicts();var tasks=await window.api.loadTasks();var restored=tasks.some(function(t){return t.id==='smoke-conflict-restore'&&t.title==='本地版本';});if(left.length===0&&restored)return true;}return false;}finally{window.confirm=old;}})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
     await sleep(150);
     results['手柄更多按钮命中区外扩'] =
@@ -271,6 +286,8 @@ async function main() {
     await clickSel('#tab-task');
     await sleep(300);
     results['已完成分组展开态跨重渲染保留'] = await ev("document.querySelector('.group-done').open === true");
+    results['任务可勾选完成'] =
+      await ev("(async function(){var rows=document.querySelectorAll('#task-groups .task');var target=Array.prototype.find.call(rows,function(r){return r.textContent.indexOf('UI 冒烟任务')>=0;});if(!target)return false;var c=target.querySelector('.check');if(!c)return false;c.click();for(var i=0;i<20;i++){await new Promise(function(r){setTimeout(r,100);});var t=await window.api.loadTasks();var x=t.filter(function(v){return v.id==='smoke-ui-task';})[0];if(x&&x.done===true)return true;}return false;})()");
     results['手柄已移除日/周快捷按钮'] =
       await ev("!document.getElementById('w-daily') && !document.getElementById('w-weekly')");
     results['手柄无横向溢出'] =
@@ -362,6 +379,8 @@ async function main() {
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
     results['速记解析预览可用'] =
       await ev("(function(){var i=document.getElementById('qa-title');var p=document.getElementById('qa-parse');if(!i||!p)return false;i.value='明天 !高';i.dispatchEvent(new Event('input'));var ok=!p.hidden&&p.textContent.indexOf('截止')>=0&&p.textContent.indexOf('优先级')>=0;i.value='';i.dispatchEvent(new Event('input'));return ok;})()");
+    results['速记提交后任务带解析结果'] =
+      await ev("(async function(){var i=document.getElementById('qa-title');var f=document.getElementById('quickadd');if(!i||!f)return false;i.value='明天 !高 速记提交验证';i.dispatchEvent(new Event('input'));f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));for(var n=0;n<20;n++){await new Promise(function(r){setTimeout(r,100);});var list=await window.api.loadTasks();var t=list.filter(function(x){return x.title==='速记提交验证';}).pop();if(t){var d=new Date();d.setDate(d.getDate()+1);var exp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return t.priority==='high'&&t.dueDate===exp;}}return false;})()");
     results['捕获增强 API 与设置项可用'] =
       await ev("typeof window.api.getPathForFile==='function' && typeof window.api.readClipboardText==='function' && !!document.getElementById('set-capture-clipboard')");
     results['命令面板可开关并搜索'] =
