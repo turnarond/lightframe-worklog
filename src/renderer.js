@@ -13,6 +13,7 @@ import { conflictTypeLabel, rowSummary } from './conflictStore.mjs';
 import { createCalendarView } from './calendarView.mjs';
 import { createComposeView } from './composeView.mjs';
 import { createTaskView } from './taskView.mjs';
+import { createDailyView } from './dailyView.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
@@ -546,76 +547,28 @@ import { applyDayRollover } from './dayRollover.mjs';
     showToast: showToast, document: document,
     markUsage: markUsage, onSaved: onDailySaved
   });
-  function renderDailySummary() { return daily.renderDailySummary(); }
-  function renderDaily() { return daily.renderDaily(); }
-  function scheduleDailySave() { return daily.scheduleDailySave(); }
-  function flushDailySave() { return daily.flushDailySave(); }
-  function goDaily(dateStr) { return daily.goDaily(dateStr); }
-  function copyDaily() { return daily.copyDaily(); }
+  /* ============ 日报与日终条（逻辑在 src/dailyView.mjs） ============ */
+  var dailyView = createDailyView({
+    getState: function () { return state; },
+    D: D,
+    daily: daily,
+    fitWidgetHeight: fitWidgetHeight,
+    shouldShowDailyPrompt: shouldShowDailyPrompt,
+    bridge: bridge,
+    document: document,
+    now: function () { return new Date(); }
+  });
 
-  /* ============ 收起态日终条（一句话日报） ============ */
-
-  var lastNudgeVisible = false;
-  function renderDailyNudge() {
-    var node = D['w-daily-nudge'];
-    if (!node) return;
-    var entry = state.logs[state.today] || {};
-    var last = state.settings.lastReminded || {};
-    var show = shouldShowDailyPrompt({
-      now: new Date(), today: state.today, progress: entry.progress || '',
-      dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
-    });
-    var changed = show !== lastNudgeVisible;
-    lastNudgeVisible = show;
-    node.hidden = !show;
-    // 供样式收窄今日块高度；展开态或隐藏时一律移除
-    document.body.classList.toggle('has-daily-nudge', show);
-    if (!show) {
-      // 时刻切换（如 tickClock）也需要按新高度重排窗口，否则日历会被裁掉
-      if (changed) fitWidgetHeight();
-      return;
-    }
-    var count = state.tasks.filter(function (task) {
-      return !task.deletedAt && task.completedOn === state.today;
-    }).length;
-    D['w-daily-nudge-text'].textContent = count
-      ? '今天完成 ' + count + ' 件，写一句进展'
-      : '写一句今日进展';
-    if (changed) fitWidgetHeight();
-  }
-
-  async function saveInlineDaily() {
-    var input = D['w-daily-progress'];
-    if (!input) return;
-    // 空输入不触发保存，也就不会顺带把日报面板里的未落盘内容冲掉
-    if (!String(input.value || '').trim()) return;
-    var ok = await daily.saveInlineProgress(input.value);
-    if (ok) {
-      input.value = '';
-      renderDailyNudge();
-    }
-  }
-
-  // 日报保存回调：一句话写入的永远是今天；日报视图正停在今天且可见时同步刷新
-  function onDailySaved() {
-    renderDailyNudge();
-    if (state.tab === 'daily' && state.dailyDate === state.today) renderDaily();
-  }
-
-  function dismissDailyNudge() {
-    var date = state.today;
-    // 只改本地这一个去重字段用于立即隐藏；落盘走独立 IPC，避免拿旧 settings 覆盖主进程状态
-    state.settings.lastReminded = Object.assign({}, state.settings.lastReminded, {
-      inlineDismissedDate: date
-    });
-    renderDailyNudge();
-    if (typeof bridge.dismissInlineNudge === 'function') {
-      try {
-        var result = bridge.dismissInlineNudge(date);
-        if (result && typeof result.catch === 'function') result.catch(function () {});
-      } catch (e) { /* 忽略 */ }
-    }
-  }
+  function renderDailySummary() { return dailyView.renderDailySummary(); }
+  function renderDaily() { return dailyView.renderDaily(); }
+  function scheduleDailySave() { return dailyView.scheduleDailySave(); }
+  function flushDailySave() { return dailyView.flushDailySave(); }
+  function goDaily(dateStr) { return dailyView.goDaily(dateStr); }
+  function copyDaily() { return dailyView.copyDaily(); }
+  function renderDailyNudge() { return dailyView.renderDailyNudge(); }
+  async function saveInlineDaily() { return dailyView.saveInlineDaily(); }
+  function onDailySaved() { return dailyView.onDailySaved(); }
+  function dismissDailyNudge() { return dailyView.dismissDailyNudge(); }
 
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
