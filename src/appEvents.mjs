@@ -22,7 +22,6 @@ export function createAppEvents({
   copyDaily,
   copySyncCode,
   copyWeekly,
-  daily,
   deleteFromEditor,
   dismissDailyNudge,
   flushDailySave,
@@ -66,8 +65,7 @@ export function createAppEvents({
   state,
   switchTab,
   getTabs,
-  toggleExpand,
-  weekly
+  toggleExpand
 }) {
   function bindEvents() {
     // 速记

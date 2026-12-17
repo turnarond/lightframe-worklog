@@ -827,7 +827,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     copyDaily: copyDaily,
     copySyncCode: copySyncCode,
     copyWeekly: copyWeekly,
-    daily: daily,
     deleteFromEditor: deleteFromEditor,
     dismissDailyNudge: dismissDailyNudge,
     flushDailySave: flushDailySave,
@@ -870,9 +869,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     showToast: showToast,
     state: state,
     switchTab: switchTab,
-    tabs: tabs,
-    toggleExpand: toggleExpand,
-    weekly: weekly
+    toggleExpand: toggleExpand
   });
 
   document.addEventListener('DOMContentLoaded', function () {
