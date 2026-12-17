@@ -15,6 +15,7 @@ import { createComposeView } from './composeView.mjs';
 import { createTaskView } from './taskView.mjs';
 import { createDailyView } from './dailyView.mjs';
 import { createWeeklyView } from './weeklyView.mjs';
+import { createUsageView } from './usageView.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
@@ -698,23 +699,10 @@ import { applyDayRollover } from './dayRollover.mjs';
     }
   }
 
-  function refreshUsageSummaryIfOpen() {
-    if (D['settings-modal'] && !D['settings-modal'].hidden) renderUsageSummary();
-  }
-
-  async function renderUsageSummary() {
-    var node = D['usage-summary'];
-    if (!node) return;
-    try {
-      var s = await bridge.getUsageSummary();
-      if (!s) throw new Error('no summary');
-      node.textContent = '近 7 天使用 ' + s.last7.activeDays + ' 天 · 捕获 ' +
-        s.last7.captures + ' 条 · 日终收口 ' + s.last7.dailyCloses +
-        ' 天；近 28 天使用 ' + s.last28.activeDays + ' 天';
-    } catch (err) {
-      node.textContent = '暂无使用记录';
-    }
-  }
+  /* ============ 设置页回访摘要（逻辑在 src/usageView.mjs） ============ */
+  var usageView = createUsageView({ getD: () => D, bridge: bridge });
+  function refreshUsageSummaryIfOpen() { return usageView.refreshUsageSummaryIfOpen(); }
+  async function renderUsageSummary() { return usageView.renderUsageSummary(); }
 
   function renderSettings() {
     var settings = state.settings;
