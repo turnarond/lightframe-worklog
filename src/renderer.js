@@ -20,6 +20,7 @@ import { createSyncView } from './syncView.mjs';
 import { createSettingsView } from './settingsView.mjs';
 import { createWidgetView } from './widgetView.mjs';
 import { createBackupView } from './backupView.mjs';
+import { createPaletteView } from './paletteView.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
@@ -619,70 +620,24 @@ import { applyDayRollover } from './dayRollover.mjs';
   async function ignoreConflict(id) { return syncView.ignoreConflict(id); }
   async function clearConflicts() { return syncView.clearConflicts(); }
 
-  // ---------- 命令面板（Ctrl+K） ----------
-  function paletteCommands() {
-    return buildCommands({ tasks: state.tasks });
-  }
-
-  function renderPalette() {
-    if (!D['palette-list'] || !D['palette-input']) return;
-    var items = rankCommands(D['palette-input'].value, paletteCommands(), 10);
-    state.paletteItems = items;
-    if (state.paletteIndex >= items.length) state.paletteIndex = Math.max(0, items.length - 1);
-    D['palette-list'].textContent = '';
-    items.forEach(function (cmd, i) {
-      var row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'palette-item' + (i === state.paletteIndex ? ' active' : '');
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', String(i === state.paletteIndex));
-      var label = document.createElement('span');
-      label.className = 'palette-label';
-      label.textContent = cmd.label;
-      var hint = document.createElement('span');
-      hint.className = 'palette-hint-text';
-      hint.textContent = cmd.hint || '';
-      row.appendChild(label);
-      row.appendChild(hint);
-      row.addEventListener('click', function () { runPalette(cmd); });
-      D['palette-list'].appendChild(row);
-    });
-    if (!items.length) {
-      var empty = document.createElement('p');
-      empty.className = 'set-tip';
-      empty.textContent = '没有匹配的命令';
-      D['palette-list'].appendChild(empty);
+  // ---------- 命令面板（Ctrl+K，逻辑在 src/paletteView.mjs） ----------
+  var paletteView = createPaletteView({
+    getState: function () { return state; },
+    D: D,
+    document: document,
+    actions: {
+      switchTab: switchTab,
+      setViewDay: setViewDay,
+      openSettings: openSettings,
+      toggleExpand: toggleExpand,
+      openEditor: openEditor
     }
-  }
-
-  function openPalette() {
-    if (!D['palette']) return;
-    state.paletteReturn = document.activeElement;
-    D['palette'].hidden = false;
-    D['palette-input'].value = '';
-    state.paletteIndex = 0;
-    renderPalette();
-    D['palette-input'].focus();
-  }
-
-  function closePalette() {
-    if (!D['palette']) return;
-    D['palette'].hidden = true;
-    var back = state.paletteReturn;
-    state.paletteReturn = null;
-    if (back && typeof back.focus === 'function') back.focus();
-  }
-
-  function runPalette(cmd) {
-    if (!cmd) return;
-    closePalette();
-    var action = cmd.action || {};
-    if (action.type === 'tab') switchTab(action.tab);
-    else if (action.type === 'today') { setViewDay(state.today); switchTab('task'); }
-    else if (action.type === 'settings') openSettings();
-    else if (action.type === 'expand') toggleExpand();
-    else if (action.type === 'task') openEditor(action.id);
-  }
+  });
+  function paletteCommands() { return paletteView.paletteCommands(); }
+  function renderPalette() { return paletteView.renderPalette(); }
+  function openPalette() { return paletteView.openPalette(); }
+  function closePalette() { return paletteView.closePalette(); }
+  function runPalette(cmd) { return paletteView.runPalette(cmd); }
 
   function openSettings() { return settingsView.openSettings(); }
   function closeSettings() { return settingsView.closeSettings(); }
