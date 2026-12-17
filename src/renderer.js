@@ -14,6 +14,7 @@ import { createCalendarView } from './calendarView.mjs';
 import { createComposeView } from './composeView.mjs';
 import { createTaskView } from './taskView.mjs';
 import { createDailyView } from './dailyView.mjs';
+import { createWeeklyView } from './weeklyView.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
@@ -578,11 +579,12 @@ import { applyDayRollover } from './dayRollover.mjs';
     copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
     document: document
   });
-  function renderWeekly() { return weekly.renderWeekly(); }
-  function scheduleWeeklyPlanSave() { return weekly.scheduleWeeklyPlanSave(); }
-  function flushWeeklyPlan() { return weekly.flushWeeklyPlan(); }
-  function goWeek(delta) { return weekly.goWeek(delta); }
-  function copyWeekly() { return weekly.copyWeekly(); }
+  var weeklyView = createWeeklyView({ weekly: weekly });
+  function renderWeekly() { return weeklyView.renderWeekly(); }
+  function scheduleWeeklyPlanSave() { return weeklyView.scheduleWeeklyPlanSave(); }
+  function flushWeeklyPlan() { return weeklyView.flushWeeklyPlan(); }
+  function goWeek(delta) { return weeklyView.goWeek(delta); }
+  function copyWeekly() { return weeklyView.copyWeekly(); }
 
   /* ============ 设置弹窗 ============ */
 
