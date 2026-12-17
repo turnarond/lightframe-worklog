@@ -17,6 +17,7 @@ import { createDailyView } from './dailyView.mjs';
 import { createWeeklyView } from './weeklyView.mjs';
 import { createUsageView } from './usageView.mjs';
 import { createSyncView } from './syncView.mjs';
+import { createSettingsView } from './settingsView.mjs';
 import { parseQuickInput } from './quickParse.mjs';
 import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
@@ -705,45 +706,24 @@ import { applyDayRollover } from './dayRollover.mjs';
   function refreshUsageSummaryIfOpen() { return usageView.refreshUsageSummaryIfOpen(); }
   async function renderUsageSummary() { return usageView.renderUsageSummary(); }
 
-  function renderSettings() {
-    var settings = state.settings;
-
-    var chips = D['cat-chips'];
-    clear(chips);
-    settings.categories.forEach(function (name) {
-      var chip = el('span', { class: 'cat-chip' }, [name]);
-      var btn = el('button', { type: 'button', text: '✕' });
-      btn.setAttribute('aria-label', '删除分类 ' + name);
-      btn.addEventListener('click', function () { removeCategory(name); });
-      chip.appendChild(btn);
-      chips.appendChild(chip);
-    });
-
-    D['set-launch'].checked = !!settings.launchAtLogin;
-    D['set-tray'].checked = !!settings.closeToTray;
-    if (D['set-morning-reminder']) {
-      D['set-morning-reminder'].checked = settings.morningReminder !== false;
-    }
-    D['set-hotkey'].value = settings.hotkey || 'Ctrl+Shift+Space';
-    if (D['set-capture-clipboard']) {
-      D['set-capture-clipboard'].checked = !!(settings.capture && settings.capture.clipboardPrefill);
-    }
-    if (D['set-opacity']) {
-      D['set-opacity'].value = settings.widget.opacity;
-      if (D['set-opacity-val']) D['set-opacity-val'].textContent = Math.round(settings.widget.opacity * 100) + '%';
-      D['set-opacity'].style.setProperty('--fill', (settings.widget.opacity * 100) + '%');
-    }
-    if (D['set-scale']) {
-      var s = settings.widget.scale || 1;
-      D['set-scale'].value = s;
-      if (D['set-scale-val']) D['set-scale-val'].textContent = Math.round(s * 100) + '%';
-      D['set-scale'].style.setProperty('--fill', ((s - 0.85) / (1.4 - 0.85) * 100) + '%');
-    }
-    renderVersion();
-    renderSyncArea();
-    renderBackupArea();
-    renderUsageSummary();
-  }
+  /* ============ 设置弹窗（逻辑在 src/settingsView.mjs） ============ */
+  var settingsView = createSettingsView({
+    getState: function () { return state; },
+    D: D,
+    el: el,
+    clear: clear,
+    renderVersion: renderVersion,
+    renderSyncArea: renderSyncArea,
+    renderBackupArea: renderBackupArea,
+    renderUsageSummary: renderUsageSummary,
+    loadConflicts: loadConflicts,
+    renderCategorySelect: renderCategorySelect,
+    persistSettings: persistSettings,
+    showToast: showToast,
+    apiCall: apiCall,
+    defaultHotkey: DEFAULT_SETTINGS.hotkey
+  });
+  function renderSettings() { return settingsView.renderSettings(); }
 
   // ---------- 多设备同步 / 冲突中心（逻辑在 src/syncView.mjs） ----------
   var syncView = createSyncView({
@@ -841,70 +821,11 @@ import { applyDayRollover } from './dayRollover.mjs';
     else if (action.type === 'task') openEditor(action.id);
   }
 
-  function openSettings() {
-    renderSettings();
-    D['settings-modal'].hidden = false;
-    D['cat-input'].value = '';
-    D['settings-close'].focus();
-    loadConflicts();
-  }
-
-  function closeSettings() {
-    D['settings-modal'].hidden = true;
-    if (D['w-settings']) D['w-settings'].focus();
-  }
-
-  async function addCategory() {
-    var input = D['cat-input'];
-    var name = input.value.trim();
-    if (!name) {
-      input.focus();
-      return;
-    }
-    if (state.settings.categories.indexOf(name) >= 0) {
-      showToast('这个分类已经存在');
-      input.select();
-      return;
-    }
-    state.settings.categories.push(name);
-    input.value = '';
-    await persistSettings();
-    renderSettings();
-    renderCategorySelect();
-    showToast('已添加分类「' + name + '」');
-    input.focus();
-  }
-
-  async function removeCategory(name) {
-    if (state.settings.categories.length <= 1) {
-      showToast('至少保留一个分类');
-      return;
-    }
-    state.settings.categories = state.settings.categories.filter(function (c) { return c !== name; });
-    if (state.settings.lastCategory === name) {
-      state.settings.lastCategory = state.settings.categories[0];
-    }
-    await persistSettings();
-    renderSettings();
-    renderCategorySelect();
-    showToast('已删除分类「' + name + '」');
-  }
-
-  // 修改全局快捷键：主进程注册失败会回退默认键，这里按实际生效值回写输入框
-  async function applyHotkey(rawValue) {
-    var value = String(rawValue || '').trim();
-    var current = state.settings.hotkey || DEFAULT_SETTINGS.hotkey;
-    if (!value || value === current) {
-      D['set-hotkey'].value = current;
-      return;
-    }
-    var result = await apiCall('setHotkey', { key: current, ok: false }, value);
-    var applied = result && typeof result.key === 'string' ? result.key : current;
-    state.settings.hotkey = applied;
-    D['set-hotkey'].value = applied;
-    if (result && result.ok) showToast('快捷键已更新：' + applied, 'ok');
-    else showToast('该组合键无效或被占用，已退回 ' + applied, 'error');
-  }
+  function openSettings() { return settingsView.openSettings(); }
+  function closeSettings() { return settingsView.closeSettings(); }
+  async function addCategory() { return settingsView.addCategory(); }
+  async function removeCategory(name) { return settingsView.removeCategory(name); }
+  async function applyHotkey(rawValue) { return settingsView.applyHotkey(rawValue); }
 
   /* ============ 事件绑定 ============ */
 
