@@ -290,6 +290,15 @@ test('DEFAULT_SETTINGS 包含备份与同步暂停字段', () => {
   assert.equal(typeof S.defaultSyncMeta, 'function');
 });
 
+test('设置 store: morningReminder 非布尔回退默认 true', async () => {
+  const file = path.join(tmpDir(), 'settings-morning.json');
+  writeRaw(file, JSON.stringify({ morningReminder: 'yes', categories: ['工作'] }));
+  const loaded = await S.createSettingsStore(file).load();
+  assert.equal(loaded.morningReminder, true);
+  writeRaw(file, JSON.stringify({ morningReminder: false, categories: ['工作'] }));
+  assert.equal((await S.createSettingsStore(file).load()).morningReminder, false);
+});
+
 test('Conflict store: 持久化往返、损坏降级为空、上限 50 条', async () => {
   const file = path.join(tmpDir(), 'conflicts.json');
   const store = S.createConflictStore(file);

@@ -103,6 +103,19 @@ async function connect() {
 
 async function main() {
   fs.mkdirSync(SMOKE_USER_DATA, { recursive: true });
+  // 预置一条冲突快照，验证设置页「恢复本地版本」的真实链路
+  fs.writeFileSync(path.join(SMOKE_USER_DATA, 'conflicts.json'), JSON.stringify({
+    version: 1,
+    items: [{
+      type: 'tasks', key: 'smoke-conflict-restore', title: '冲突恢复任务', at: Date.now(),
+      local: {
+        id: 'smoke-conflict-restore', title: '本地版本', category: '工作', priority: 'mid',
+        dueDate: localToday, details: '', done: false, createdAt: new Date().toISOString(),
+        completedAt: null, completedOn: null, updatedAt: 1, deletedAt: null
+      },
+      remote: { id: 'smoke-conflict-restore', title: '远端版本', updatedAt: 2 }
+    }]
+  }), 'utf8');
   const appLog = [];
   const child = spawn(EXE, [
     '--user-data-dir=' + SMOKE_USER_DATA,
@@ -132,6 +145,9 @@ async function main() {
     session = await connect();
     console.log('STEP CDP 已连接');
     const { send, ev, consoleErrors } = session;
+    // 点击/聚焦前判空：元素缺失时返回 false 让断言失败，不抛异常中断整支烟测。
+    const clickSel = (selector) => ev(`(function(){var e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.click();return true;})()`);
+    const focusSel = (selector) => ev(`(function(){var e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.focus();return true;})()`);
     await send('Runtime.enable');
     await send('Page.enable');
     console.log('STEP CDP 域已启用');
@@ -244,30 +260,34 @@ async function main() {
     await ev("(function(){var s=document.getElementById('smoke-no-transition');if(s)s.remove();return true;})()");
     results['晨间提醒开关默认开启'] =
       await ev("(function(){var el=document.getElementById('set-morning-reminder');return !!el && el.checked===true;})()");
-    await ev("document.getElementById('set-morning-reminder').click(); true");
+    await clickSel('#set-morning-reminder');
     results['晨间提醒开关可关闭并落盘'] =
       await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===false)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
-    await ev("document.getElementById('set-morning-reminder').click(); true");
+    await clickSel('#set-morning-reminder');
     results['晨间提醒开关可重新开启'] =
       await ev("(async function(){for(var i=0;i<20;i++){var s=await window.api.loadSettings();if(s.morningReminder===true)return true;await new Promise(function(r){setTimeout(r,100);});}return false;})()");
+    results['冲突中心可恢复本地版本'] =
+      await ev("(async function(){var old=window.confirm;window.confirm=function(){return true;};try{for(var i=0;i<20;i++){var items=document.querySelectorAll('#conflict-list .conflict-item');if(items.length)break;await new Promise(function(r){setTimeout(r,100);});}var items=document.querySelectorAll('#conflict-list .conflict-item');if(!items.length)return false;var btn=items[0].querySelector('.conflict-actions button');if(!btn)return false;btn.click();for(var n=0;n<30;n++){await new Promise(function(r){setTimeout(r,100);});var left=await window.api.listConflicts();var tasks=await window.api.loadTasks();var restored=tasks.some(function(t){return t.id==='smoke-conflict-restore'&&t.title==='本地版本';});if(left.length===0&&restored)return true;}return false;}finally{window.confirm=old;}})()");
     await ev("document.getElementById('settings-modal').hidden = true; true");
     await sleep(150);
     results['手柄更多按钮命中区外扩'] =
       await ev("(function(){var b=document.getElementById('w-more');var r=b.getBoundingClientRect();var hit=document.elementFromPoint(r.right+4,r.top+r.height/2);return hit===b;})()");
     await ev("document.querySelectorAll('.date-pop').forEach(function (x) { x.remove(); }); true");
-    await ev("document.querySelector('.task .date-trigger').click(); true");
+    await clickSel('.task .date-trigger');
     results['日期选择器渲染 42 格'] =
       await ev("document.querySelectorAll('.date-pop .dp-day').length === 42");
     results['日期选择器可外部点击关闭'] =
       await ev("(function(){var p=document.querySelector('.date-pop');if(!p)return false;document.body.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));return !document.querySelector('.date-pop');})()");
-    await ev("document.querySelector('.group-done summary').click(); true");
+    await clickSel('.group-done summary');
     await sleep(200);
     results['已完成分组可展开'] = await ev("document.querySelector('.group-done').open === true");
-    await ev("document.getElementById('tab-daily').click(); true");
+    await clickSel('#tab-daily');
     await sleep(300);
-    await ev("document.getElementById('tab-task').click(); true");
+    await clickSel('#tab-task');
     await sleep(300);
     results['已完成分组展开态跨重渲染保留'] = await ev("document.querySelector('.group-done').open === true");
+    results['任务可勾选完成'] =
+      await ev("(async function(){var rows=document.querySelectorAll('#task-groups .task');var target=Array.prototype.find.call(rows,function(r){return r.textContent.indexOf('UI 冒烟任务')>=0;});if(!target)return false;var c=target.querySelector('.check');if(!c)return false;c.click();for(var i=0;i<20;i++){await new Promise(function(r){setTimeout(r,100);});var t=await window.api.loadTasks();var x=t.filter(function(v){return v.id==='smoke-ui-task';})[0];if(x&&x.done===true)return true;}return false;})()");
     results['手柄已移除日/周快捷按钮'] =
       await ev("!document.getElementById('w-daily') && !document.getElementById('w-weekly')");
     results['手柄无横向溢出'] =
@@ -277,19 +297,19 @@ async function main() {
     results['手柄可拖区域占比不低于 40%'] = await ev("(function(){var h=document.getElementById('w-handle');var r=h.getBoundingClientRect();var y=r.top+r.height/2;var drag=0,total=0;for(var x=r.left+2;x<r.right-2;x+=2){var el=document.elementFromPoint(x,y);if(!el)continue;total++;if(getComputedStyle(el).getPropertyValue('-webkit-app-region')==='drag')drag++;}return total>0&&drag/total>=0.4;})()");
     results['手柄有隐藏到托盘一键按钮且可点击'] = await ev("(function(){var b=document.getElementById('w-tray');if(!b)return false;var cs=getComputedStyle(b);return cs.getPropertyValue('-webkit-app-region')==='no-drag'&&b.getAttribute('aria-label')==='隐藏到托盘';})()");
     results['更多菜单已移除隐藏到托盘项'] = await ev("!document.getElementById('w-hide') && !Array.prototype.some.call(document.querySelectorAll('#w-menu button'),function(b){return b.textContent.indexOf('隐藏到托盘')>=0;})");
-    await ev("document.getElementById('w-more').click(); true");
+    await clickSel('#w-more');
     results['更多菜单可打开'] = await ev("document.getElementById('w-menu').hidden === false");
-    await ev("document.getElementById('w-settings').click(); true");
+    await clickSel('#w-settings');
     await sleep(300);
     results['更多菜单设置入口可用'] = await ev("!document.getElementById('settings-modal').hidden");
-    await ev("document.getElementById('settings-close').click(); true");
+    await clickSel('#settings-close');
     results['设置关闭按钮可关闭设置'] = await ev("document.getElementById('settings-modal').hidden");
-    await ev("document.getElementById('w-more').click(); true");
-    await ev("document.getElementById('w-menu').click(); true");
+    await clickSel('#w-more');
+    await clickSel('#w-menu');
     results['更多菜单可关闭'] = await ev("document.getElementById('w-menu').hidden === true");
     results['收起态速记条默认单行'] =
       await ev("getComputedStyle(document.querySelector('.qa-controls')).display === 'none'");
-    await ev("document.getElementById('qa-title').focus(); true");
+    await focusSel('#qa-title');
     results['聚焦速记框后控件展开'] =
       await ev("getComputedStyle(document.querySelector('.qa-controls')).display !== 'none'");
     results['收起态任务有显式编辑按钮'] =
@@ -303,7 +323,7 @@ async function main() {
     await sleep(350);
     results['单一日期状态：选日后筛选条同步出现'] =
       await ev("!document.getElementById('filter-bar').hidden");
-    await ev("document.getElementById('w-today').click(); true");
+    await clickSel('#w-today');
     await sleep(350);
     results['单一日期状态：回到今天同步清筛选'] =
       await ev("document.getElementById('filter-bar').hidden");
@@ -313,7 +333,7 @@ async function main() {
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-daily').getAttribute('aria-selected') === 'true'");
     results['展开态挂件任务列表不重复渲染'] =
       await ev("(function(){var l=document.getElementById('w-tlist');return getComputedStyle(l).display==='none' && document.querySelectorAll('#task-groups .task').length>=1;})()");
-    await ev("document.querySelector('#task-groups .task .del').click(); true");
+    await clickSel('#task-groups .task .del');
     await sleep(500);
     results['删除后提供撤销入口'] = await ev("!!document.querySelector('.toast-action')");
     results['撤销提示可被鼠标点击'] =
@@ -359,6 +379,8 @@ async function main() {
       await ev("(function(){var c=window.SyncCode.generateSyncCode();return window.SyncCode.isValidSyncCode(c) && window.SyncCode.displaySyncCode(c).length===19;})()");
     results['速记解析预览可用'] =
       await ev("(function(){var i=document.getElementById('qa-title');var p=document.getElementById('qa-parse');if(!i||!p)return false;i.value='明天 !高';i.dispatchEvent(new Event('input'));var ok=!p.hidden&&p.textContent.indexOf('截止')>=0&&p.textContent.indexOf('优先级')>=0;i.value='';i.dispatchEvent(new Event('input'));return ok;})()");
+    results['速记提交后任务带解析结果'] =
+      await ev("(async function(){var i=document.getElementById('qa-title');var f=document.getElementById('quickadd');if(!i||!f)return false;i.value='明天 !高 速记提交验证';i.dispatchEvent(new Event('input'));f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));for(var n=0;n<20;n++){await new Promise(function(r){setTimeout(r,100);});var list=await window.api.loadTasks();var t=list.filter(function(x){return x.title==='速记提交验证';}).pop();if(t){var d=new Date();d.setDate(d.getDate()+1);var exp=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');return t.priority==='high'&&t.dueDate===exp;}}return false;})()");
     results['捕获增强 API 与设置项可用'] =
       await ev("typeof window.api.getPathForFile==='function' && typeof window.api.readClipboardText==='function' && !!document.getElementById('set-capture-clipboard')");
     results['命令面板可开关并搜索'] =

@@ -89,3 +89,13 @@ test('速记小窗接入本地解析预览', function () {
   if (html.indexOf('id="parse"') < 0) throw new Error('速记窗应有解析预览');
   if (html.indexOf('type="module"') < 0) throw new Error('速记窗脚本应为 module（ESM 导入）');
 });
+
+test('UI 烟测的点击/聚焦均经判空辅助', function () {
+  const smoke = read('tools/smoke-ui.js');
+  if (smoke.indexOf('const clickSel =') < 0 || smoke.indexOf('const focusSel =') < 0) {
+    throw new Error('烟测应提供 clickSel/focusSel 判空辅助');
+  }
+  if (/await ev\("document\.(getElementById|querySelector)\([^)]*\)\.(click|focus)\(\); true"\)/.test(smoke)) {
+    throw new Error('烟测残留未判空的裸点击/聚焦');
+  }
+});

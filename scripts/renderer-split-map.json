@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "shards": {
+    "calendarView": ["shiftMonth", "weekDates", "shiftWeek", "monthCellsMonFirst", "closeDatePopover", "openDatePopover", "createDateTrigger", "setupDateFields", "renderWidgetCalendar", "onWidgetDayClick"],
+    "composeView": ["renderCategorySelect", "renderPriorityButtons", "onPriorityClick", "syncQuickDate", "renderQuickParse", "handleAdd"],
+    "taskView": ["buildTaskRow", "renderTasks", "toggleTask", "updateTask", "deleteTask", "openEditor", "closeEditor", "saveEditor", "deleteFromEditor", "onDetailsKeydown"],
+    "dailyView": ["renderDailySummary", "renderDaily", "scheduleDailySave", "flushDailySave", "goDaily", "copyDaily", "renderDailyNudge", "saveInlineDaily", "onDailySaved", "dismissDailyNudge"],
+    "weeklyView": ["renderWeekly", "scheduleWeeklyPlanSave", "flushWeeklyPlan", "goWeek", "copyWeekly"],
+    "usageView": ["refreshUsageSummaryIfOpen", "renderUsageSummary"],
+    "syncView": ["fmtTime", "syncStatusText", "renderSyncArea", "onManualSync", "applySyncCode", "generateSyncCode", "copySyncCode", "clearSyncCode", "conflictTime", "renderConflictArea", "loadConflicts", "restoreConflict", "ignoreConflict", "clearConflicts"],
+    "settingsView": ["renderSettings", "openSettings", "closeSettings", "addCategory", "removeCategory", "applyHotkey"],
+    "widgetView": ["renderWidgetToday", "renderWidget", "applyWidgetStyle", "toggleExpand", "fitWidgetHeight", "openNewTask", "setSaveHint"],
+    "backupView": ["renderBackupArea", "restoreBackup", "exportBackup", "importBackupFile", "reloadAllData", "applyDataStatus"],
+    "paletteView": ["paletteCommands", "renderPalette", "openPalette", "closePalette", "runPalette"]
+  },
+  "lateMigrations": ["bindEvents", "subscribeBridge"]
+}

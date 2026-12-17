@@ -203,6 +203,34 @@ test('createReminders: 09:00 无任务发晨间提醒一次并写 morningDate', 
   assert.equal(morning, 1);
 });
 
+test('createReminders: 晨间时间窗边界 08:59 不发 / 11:59 发 / 12:00 不发', () => {
+  let current = new Date(2026, 11, 14, 8, 59);
+  const settings = { lastReminded: {} };
+  let morning = 0;
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: () => true,
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 0, '08:59 不在窗口内');
+
+  current = new Date(2026, 11, 14, 11, 59);
+  reminders.check();
+  assert.equal(morning, 1, '11:59 仍在窗口内');
+
+  current = new Date(2026, 11, 14, 12, 0);
+  reminders.check();
+  assert.equal(morning, 1, '12:00 窗口已关闭');
+});
+
 test('createReminders: 有今日任务时静默并写决策日期，随后删除任务也不再补发', () => {
   let current = new Date(2026, 11, 14, 9, 0);
   const settings = { lastReminded: {} };

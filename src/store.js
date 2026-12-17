@@ -202,6 +202,8 @@ function mergeSettings(stored) {
     return typeof c === 'string' && c.length > 0;
   }) : [];
   merged.categories = categories.length ? categories : defaults.categories;
+  merged.morningReminder = typeof stored.morningReminder === 'boolean'
+    ? stored.morningReminder : defaults.morningReminder;
   return merged;
 }
 
