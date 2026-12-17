@@ -1,10 +1,17 @@
 // calendarView.mjs —— 挂件迷你月历、周导航与自定义日期弹层。
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
-export function createCalendarView({
-  getState, D, TM, el, clear, pad2, mmdd, document, window,
-  renderWidget, setViewDay, switchTab, openNewTask
-}) {
+import { requireDeps } from './requireDeps.mjs';
+
+const CALENDAR_DEPS = ['getState', 'D', 'TM', 'el', 'clear', 'pad2', 'mmdd', 'document', 'window',
+  'renderWidget', 'setViewDay', 'switchTab', 'openNewTask'];
+
+export function createCalendarView(deps) {
+  requireDeps(deps, CALENDAR_DEPS, 'calendarView');
+  const {
+    getState, D, TM, el, clear, pad2, mmdd, document, window,
+    renderWidget, setViewDay, switchTab, openNewTask
+  } = deps;
   let datePopover = null;
   let qaDateTrigger = null;
   let teDateTrigger = null;

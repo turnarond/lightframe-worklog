@@ -8,6 +8,11 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const STOP_THRESHOLD = 800;
+// 与提案 §5 的 11 个视图分片一一对应；拼错或新增分片必须显式更新这里
+const KNOWN_SHARDS = [
+  'calendarView', 'composeView', 'taskView', 'dailyView', 'weeklyView', 'usageView',
+  'syncView', 'settingsView', 'widgetView', 'backupView', 'paletteView'
+];
 
 function wcLines(text) {
   return (String(text).match(/\n/g) || []).length;
@@ -31,6 +36,7 @@ function validateMap(map) {
   }
   const seen = new Map();
   Object.keys(map.shards).forEach((shard) => {
+    if (KNOWN_SHARDS.indexOf(shard) < 0) { errors.push('未知分片: ' + shard); return; }
     const names = map.shards[shard];
     if (!Array.isArray(names)) { errors.push(shard + ' 必须是数组'); return; }
     names.forEach((name) => {
@@ -76,13 +82,23 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') { out.json = true; continue; }
-    if (a === '--file' || a === '--map') { out[a.slice(2)] = argv[++i]; }
+    if (a === '--file' || a === '--map') {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) throw new Error('缺少参数值: ' + a);
+      out[a.slice(2)] = value;
+    }
   }
   return out;
 }
 
 function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(e.message);
+    return 2;
+  }
   const file = path.resolve(ROOT, args.file || 'src/renderer.js');
   const mapFile = path.resolve(ROOT, args.map || 'scripts/renderer-split-map.json');
   const text = fs.readFileSync(file, 'utf8');

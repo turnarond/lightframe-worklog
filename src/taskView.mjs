@@ -1,12 +1,21 @@
 // taskView.mjs —— 任务列表渲染、完成/更新/删除与任务详情编辑器。
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
-export function createTaskView({
-  getState, D, TM, el, clear, findIndex, GROUP_DEFS,
-  createDateTrigger, paintTeDateTrigger,
-  renderHeader, renderFilterBar, renderDailySummary, renderWeekly, renderWidget,
-  writeApi, showToast, markUsage, refreshUsageSummaryIfOpen, Editor, renderMarkdown
-}) {
+import { requireDeps } from './requireDeps.mjs';
+
+const TASK_DEPS = ['getState', 'D', 'TM', 'el', 'clear', 'findIndex', 'GROUP_DEFS',
+  'createDateTrigger', 'paintTeDateTrigger',
+  'renderHeader', 'renderFilterBar', 'renderDailySummary', 'renderWeekly', 'renderWidget',
+  'writeApi', 'showToast', 'markUsage', 'refreshUsageSummaryIfOpen', 'Editor', 'renderMarkdown'];
+
+export function createTaskView(deps) {
+  requireDeps(deps, TASK_DEPS, 'taskView');
+  const {
+    getState, D, TM, el, clear, findIndex, GROUP_DEFS,
+    createDateTrigger, paintTeDateTrigger,
+    renderHeader, renderFilterBar, renderDailySummary, renderWeekly, renderWidget,
+    writeApi, showToast, markUsage, refreshUsageSummaryIfOpen, Editor, renderMarkdown
+  } = deps;
   function buildTaskRow(task) {
     const state = getState();
     const row = el('div', { class: 'task' + (task.done ? ' done' : '') });

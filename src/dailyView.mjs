@@ -1,9 +1,13 @@
 // dailyView.mjs —— 日报包装、收起态日终条（一句话日报）与保存回调。
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
-export function createDailyView({
-  getState, D, daily, fitWidgetHeight, shouldShowDailyPrompt, bridge, document, now
-}) {
+import { requireDeps } from './requireDeps.mjs';
+
+const DAILY_DEPS = ['getState', 'D', 'daily', 'fitWidgetHeight', 'shouldShowDailyPrompt', 'document'];
+
+export function createDailyView(deps) {
+  requireDeps(deps, DAILY_DEPS, 'dailyView');
+  const { getState, D, daily, fitWidgetHeight, shouldShowDailyPrompt, bridge, document, now } = deps;
   const clock = now || function () { return new Date(); };
   let lastNudgeVisible = false;
 

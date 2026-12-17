@@ -85,3 +85,7 @@ test('monthCellsMonFirst: 优先用周一网格，缺失时回退', () => {
   const { view } = make();
   assert.equal(view.monthCellsMonFirst(2026, 12).length, 1);
 });
+
+test('calendarView: 缺少依赖时抛出明确错误', () => {
+  assert.throws(() => createCalendarView({}), /calendarView 缺少依赖: getState/);
+});

@@ -1,11 +1,19 @@
 // composeView.mjs —— 速记条：分类下拉、优先级、日期同步、解析预览与提交。
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
-export function createComposeView({
-  getState, D, TM, el, clear, parseQuickInput, appendPathsToDetails,
-  showToast, writeApi, persistSettings, categoryFallback, markUsage,
-  refreshUsageSummaryIfOpen, renderTasks, renderWidget, paintQaDateTrigger, document
-}) {
+import { requireDeps } from './requireDeps.mjs';
+
+const COMPOSE_DEPS = ['getState', 'D', 'TM', 'el', 'clear', 'parseQuickInput', 'appendPathsToDetails',
+  'showToast', 'writeApi', 'persistSettings', 'categoryFallback', 'markUsage',
+  'refreshUsageSummaryIfOpen', 'renderTasks', 'renderWidget', 'document'];
+
+export function createComposeView(deps) {
+  requireDeps(deps, COMPOSE_DEPS, 'composeView');
+  const {
+    getState, D, TM, el, clear, parseQuickInput, appendPathsToDetails,
+    showToast, writeApi, persistSettings, categoryFallback, markUsage,
+    refreshUsageSummaryIfOpen, renderTasks, renderWidget, paintQaDateTrigger, document
+  } = deps;
   const PRIORITY_TEXT = { high: '高', mid: '中', low: '低' };
 
   function renderCategorySelect() {

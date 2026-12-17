@@ -109,3 +109,7 @@ test('日报包装函数透传给 daily 实例', () => {
   view.copyDaily();
   assert.deepEqual(calls, ['summary', 'daily', 'schedule', 'flush', 'go:2026-12-09', 'copy']);
 });
+
+test('dailyView: 缺少依赖时抛出明确错误', () => {
+  assert.throws(() => createDailyView({}), /dailyView 缺少依赖: getState/);
+});

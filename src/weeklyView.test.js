@@ -20,3 +20,7 @@ test('周报包装函数透传给 weekly 实例', () => {
   view.copyWeekly();
   assert.deepEqual(calls, ['render', 'schedule', 'flush', 'go:1', 'copy']);
 });
+
+test('weeklyView: 缺少依赖时抛出明确错误', () => {
+  assert.throws(() => createWeeklyView({}), /weeklyView 缺少依赖: weekly/);
+});

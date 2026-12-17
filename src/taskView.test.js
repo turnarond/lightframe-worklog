@@ -114,8 +114,7 @@ test('renderTasks: 分组渲染，空列表给空态', () => {
 });
 
 test('buildTaskRow: 行结构、行内控件与日期回调', () => {
-  const { view, D } = make();
-  const task = D && null;
+  const { view } = make();
   const row = view.buildTaskRow({
     id: 't1', title: '写周报', category: '工作', priority: 'mid', dueDate: TODAY,
     details: '· 第一行\n· 第二行', done: false, deletedAt: null
@@ -127,7 +126,6 @@ test('buildTaskRow: 行结构、行内控件与日期回调', () => {
   const body = row.children[1];
   assert.equal(body.children[0].textContent, '写周报');
   assert.equal(body.children[1].innerHTML, '<b>第一行</b>');
-  void task;
 });
 
 test('toggleTask: 完成写 completedOn 并落盘', async () => {
@@ -197,4 +195,8 @@ test('onDetailsKeydown: 回车自动加圆点', () => {
   D['te-details'].selectionStart = 3;
   view.onDetailsKeydown({ key: 'Enter', preventDefault() {} });
   assert.equal(D['te-details'].value, 'abc\n· ');
+});
+
+test('taskView: 缺少依赖时抛出明确错误', () => {
+  assert.throws(() => createTaskView({}), /taskView 缺少依赖: getState/);
 });

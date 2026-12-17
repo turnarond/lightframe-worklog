@@ -73,15 +73,10 @@ test('renderCategorySelect: 按分类重建并选中 lastCategory', () => {
 });
 
 test('优先级按钮与点击更新', () => {
-  const { view, state } = make();
   const buttons = [
     Object.assign(node('button'), { attrs: { 'data-p': 'high' } }),
     Object.assign(node('button'), { attrs: { 'data-p': 'mid' } })
   ];
-  const target = node('div');
-  target.querySelectorAll = () => buttons;
-  state.addPriority = 'mid';
-  // 用真实 D 节点替换
   const ctx = make();
   ctx.D['qa-priority'].querySelectorAll = () => buttons;
   ctx.view.renderPriorityButtons();
@@ -90,7 +85,6 @@ test('优先级按钮与点击更新', () => {
   ctx.view.onPriorityClick({ target: { closest: () => buttons[0] } });
   assert.equal(ctx.state.addPriority, 'high');
   assert.equal(buttons[0].attrs['aria-pressed'], 'true');
-  void view;
 });
 
 test('syncQuickDate: 收起态写当前查看日并重绘触发器，展开态不动', () => {
@@ -151,4 +145,8 @@ test('handleAdd: 空输入不创建任务', async () => {
   D['qa-title'].value = '   ';
   await view.handleAdd({ preventDefault() {} });
   assert.equal(created.length, 0);
+});
+
+test('composeView: 缺少依赖时抛出明确错误', () => {
+  assert.throws(() => createComposeView({}), /composeView 缺少依赖: getState/);
 });
