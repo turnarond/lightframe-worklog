@@ -335,12 +335,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     document: document
   });
 
-  function renderCategorySelect() { return compose.renderCategorySelect(); }
-  function renderPriorityButtons() { return compose.renderPriorityButtons(); }
-  function onPriorityClick(event) { return compose.onPriorityClick(event); }
-  function syncQuickDate() { return compose.syncQuickDate(); }
-  function renderQuickParse() { return compose.renderQuickParse(); }
-  async function handleAdd(event) { return compose.handleAdd(event); }
 
   /* ============ 渲染 · 任务列表 ============ */
 
@@ -359,7 +353,7 @@ import { applyDayRollover } from './dayRollover.mjs';
   // 回到今天即清除筛选，不再有第二份日期状态。
   function setViewDay(dateStr) {
     state.viewDay = dateStr || state.today;
-    syncQuickDate();
+    compose.syncQuickDate();
     renderTasks();
     renderWidget();
   }
@@ -443,7 +437,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     openEditor: openEditor,
     renderWidgetCalendar: renderWidgetCalendar,
     renderDailyNudge: renderDailyNudge,
-    syncQuickDate: syncQuickDate,
+    syncQuickDate: compose.syncQuickDate,
     bridge: bridge,
     apiCall: apiCall,
     document: document
@@ -575,7 +569,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderBackupArea: renderBackupArea,
     renderUsageSummary: usageView.renderUsageSummary,
     loadConflicts: loadConflicts,
-    renderCategorySelect: renderCategorySelect,
+    renderCategorySelect: compose.renderCategorySelect,
     persistSettings: persistSettings,
     showToast: showToast,
     apiCall: apiCall,
@@ -684,8 +678,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderHeader();
     startClock();
     renderPinButton();
-    renderCategorySelect();
-    renderPriorityButtons();
+    compose.renderCategorySelect();
+    compose.renderPriorityButtons();
     setupDateFields();
     renderTasks();
     renderWidget();
@@ -702,7 +696,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     if (state.settings.widget.expanded && D['w-cal'] && D['panel-cal-slot']) {
       D['panel-cal-slot'].appendChild(D['w-cal']);
     }
-    syncQuickDate();
+    compose.syncQuickDate();
     renderWidget();
 
     // 让入场动画在首屏渲染后启动。优先用 rAF 保证先绘制初始态；
@@ -827,14 +821,14 @@ import { applyDayRollover } from './dayRollover.mjs';
     generateSyncCode: generateSyncCode,
     goDaily: goDaily,
     goWeek: weeklyView.goWeek,
-    handleAdd: handleAdd,
+    handleAdd: compose.handleAdd,
     importBackupFile: importBackupFile,
     loadConflicts: loadConflicts,
     mergeSettings: mergeSettings,
     normalizeTasks: normalizeTasks,
     onDetailsKeydown: onDetailsKeydown,
     onManualSync: onManualSync,
-    onPriorityClick: onPriorityClick,
+    onPriorityClick: compose.onPriorityClick,
     openPalette: openPalette,
     openSettings: openSettings,
     openView: openView,
@@ -844,7 +838,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderDaily: renderDaily,
     renderHeader: renderHeader,
     renderPalette: renderPalette,
-    renderQuickParse: renderQuickParse,
+    renderQuickParse: compose.renderQuickParse,
     renderSettings: renderSettings,
     renderSyncArea: renderSyncArea,
     renderTasks: renderTasks,
