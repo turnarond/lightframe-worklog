@@ -503,7 +503,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderWeekly: weeklyView.renderWeekly,
     renderSettings: function () { return settingsView.renderSettings(); },
     applyWidgetStyle: applyWidgetStyle,
-    renderSyncArea: renderSyncArea,
+    renderSyncArea: function () { return syncView.renderSyncArea(); },
     backupStatusText: backupStatusText,
     fmtBackupTime: fmtBackupTime,
     backupItemMeta: backupItemMeta,
@@ -521,10 +521,10 @@ import { applyDayRollover } from './dayRollover.mjs';
     el: el,
     clear: clear,
     renderVersion: renderVersion,
-    renderSyncArea: renderSyncArea,
+    renderSyncArea: function () { return syncView.renderSyncArea(); },
     renderBackupArea: backupView.renderBackupArea,
     renderUsageSummary: usageView.renderUsageSummary,
-    loadConflicts: loadConflicts,
+    loadConflicts: function () { return syncView.loadConflicts(); },
     renderCategorySelect: compose.renderCategorySelect,
     persistSettings: persistSettings,
     showToast: showToast,
@@ -547,21 +547,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     conflictTypeLabel: conflictTypeLabel,
     rowSummary: rowSummary
   });
-
-  function fmtTime(ts) { return syncView.fmtTime(ts); }
-  function syncStatusText() { return syncView.syncStatusText(); }
-  function renderSyncArea() { return syncView.renderSyncArea(); }
-  async function onManualSync() { return syncView.onManualSync(); }
-  async function applySyncCode() { return syncView.applySyncCode(); }
-  function generateSyncCode() { return syncView.generateSyncCode(); }
-  async function copySyncCode() { return syncView.copySyncCode(); }
-  async function clearSyncCode() { return syncView.clearSyncCode(); }
-  function conflictTime(ts) { return syncView.conflictTime(ts); }
-  function renderConflictArea() { return syncView.renderConflictArea(); }
-  async function loadConflicts() { return syncView.loadConflicts(); }
-  async function restoreConflict(id) { return syncView.restoreConflict(id); }
-  async function ignoreConflict(id) { return syncView.ignoreConflict(id); }
-  async function clearConflicts() { return syncView.clearConflicts(); }
 
   // ---------- 命令面板（Ctrl+K，逻辑在 src/paletteView.mjs） ----------
   var paletteView = createPaletteView({
@@ -752,33 +737,33 @@ import { applyDayRollover } from './dayRollover.mjs';
     apiCall: apiCall,
     applyDataStatus: backupView.applyDataStatus,
     applyHotkey: settingsView.applyHotkey,
-    applySyncCode: applySyncCode,
+    applySyncCode: syncView.applySyncCode,
     applyWidgetStyle: applyWidgetStyle,
     bridge: bridge,
     checkForUpdate: checkForUpdate,
-    clearConflicts: clearConflicts,
-    clearSyncCode: clearSyncCode,
+    clearConflicts: syncView.clearConflicts,
+    clearSyncCode: syncView.clearSyncCode,
     closeEditor: taskView.closeEditor,
     closePalette: closePalette,
     closeSettings: settingsView.closeSettings,
     conflictThrottle: conflictThrottle,
     copyDaily: dailyView.copyDaily,
-    copySyncCode: copySyncCode,
+    copySyncCode: syncView.copySyncCode,
     copyWeekly: weeklyView.copyWeekly,
     deleteFromEditor: taskView.deleteFromEditor,
     dismissDailyNudge: dailyView.dismissDailyNudge,
     flushDailySave: dailyView.flushDailySave,
     flushWeeklyPlan: weeklyView.flushWeeklyPlan,
-    generateSyncCode: generateSyncCode,
+    generateSyncCode: syncView.generateSyncCode,
     goDaily: dailyView.goDaily,
     goWeek: weeklyView.goWeek,
     handleAdd: compose.handleAdd,
     importBackupFile: backupView.importBackupFile,
-    loadConflicts: loadConflicts,
+    loadConflicts: syncView.loadConflicts,
     mergeSettings: mergeSettings,
     normalizeTasks: normalizeTasks,
     onDetailsKeydown: taskView.onDetailsKeydown,
-    onManualSync: onManualSync,
+    onManualSync: syncView.onManualSync,
     onPriorityClick: compose.onPriorityClick,
     openPalette: openPalette,
     openSettings: settingsView.openSettings,
@@ -791,7 +776,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderPalette: renderPalette,
     renderQuickParse: compose.renderQuickParse,
     renderSettings: settingsView.renderSettings,
-    renderSyncArea: renderSyncArea,
+    renderSyncArea: syncView.renderSyncArea,
     renderTasks: taskView.renderTasks,
     renderWeekly: weeklyView.renderWeekly,
     renderWidget: renderWidget,
