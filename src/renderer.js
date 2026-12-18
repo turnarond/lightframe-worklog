@@ -31,6 +31,7 @@ import { createDomUtils } from './domUtils.mjs';
 import { createMarkdownFields } from './markdownFields.mjs';
 import { createSessionData } from './sessionData.mjs';
 import { createSettingsPersistence } from './settingsPersistence.mjs';
+import { createClock } from './clock.mjs';
 
 (function () {
   'use strict';
@@ -192,53 +193,6 @@ import { createSettingsPersistence } from './settingsPersistence.mjs';
   }
 
   // 顶栏实时时钟（HH:MM），每秒刷新一次；分钟变化时重算日终条（17:00 后才可能出现）
-  var lastClockMinute = '';
-  var dayRolloverBusy = false;
-
-  // 跨天滚动是异步的（先落盘旧今天的日报），用 busy 标记防止下一秒的重叠触发
-  async function rolloverDayOnce() {
-    if (dayRolloverBusy) return;
-    dayRolloverBusy = true;
-    try {
-      var changed = await applyDayRollover({
-        today: TM.todayString(),
-        state: state,
-        flushDailySave: dailyView.flushDailySave
-      });
-      if (!changed) return;
-      renderHeader();
-      taskView.renderTasks();
-      widgetView.renderWidget();
-      dailyView.renderDailyNudge();
-      if (state.tab === 'daily') dailyView.renderDaily();
-    } finally {
-      dayRolloverBusy = false;
-    }
-  }
-
-  function tickClock() {
-    var text = clockText(new Date());
-    if (D['head-clock']) D['head-clock'].textContent = text;
-    if (D['w-clock']) D['w-clock'].textContent = text;
-    if (dayRolloverBusy) return;
-    if (TM.todayString() !== state.today) {
-      lastClockMinute = text;
-      rolloverDayOnce().catch(function (err) {
-        console.error('[光影] 跨天刷新失败', err);
-      });
-      return;
-    }
-    if (text !== lastClockMinute) {
-      lastClockMinute = text;
-      dailyView.renderDailyNudge();
-    }
-  }
-
-  function startClock() {
-    tickClock();
-    setInterval(tickClock, 1000);
-  }
-
   function renderPinButton() {
     if (!D['btn-pin']) return;
     var attrs = pinButtonAttrs(state.settings.alwaysOnTop);
@@ -529,6 +483,20 @@ import { createSettingsPersistence } from './settingsPersistence.mjs';
 
   /* ============ 事件绑定 ============ */
 
+  /* ============ 时钟（逻辑在 src/clock.mjs） ============ */
+
+  var clock = createClock({
+    getState: function () { return state; },
+    D: D,
+    TM: TM,
+    clockText: clockText,
+    applyDayRollover: applyDayRollover,
+    dailyView: dailyView,
+    taskView: taskView,
+    widgetView: widgetView,
+    renderHeader: renderHeader
+  });
+
   /* ============ Markdown 字段（逻辑在 src/markdownFields.mjs） ============ */
 
   var markdownFields = createMarkdownFields({
@@ -546,7 +514,7 @@ import { createSettingsPersistence } from './settingsPersistence.mjs';
     appEvents.subscribeBridge();
 
     renderHeader();
-    startClock();
+    clock.startClock();
     renderPinButton();
     compose.renderCategorySelect();
     compose.renderPriorityButtons();
