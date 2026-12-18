@@ -130,7 +130,8 @@ import { createAppInit } from './appInit.mjs';
 
   var domUtils = createDomUtils({
     getState: function () { return state; },
-    document: document
+    document: document,
+    D: D
   });
 
   /* ============ 会话数据（逻辑在 src/sessionData.mjs） ============ */
@@ -494,49 +495,6 @@ import { createAppInit } from './appInit.mjs';
     teDateTrigger = triggers.te;
   }
 
-  function cacheDom() {
-    [
-      'view-task', 'view-daily', 'view-weekly', 'app-main',
-      'quickadd', 'qa-title', 'qa-category', 'qa-date', 'qa-priority', 'qa-parse',
-      'filter-bar', 'filter-text', 'filter-clear',
-      'task-groups',
-      'daily-prev', 'daily-next', 'daily-today', 'daily-label',
-      'daily-total', 'daily-summary', 'daily-ai', 'daily-progress', 'daily-issues', 'daily-plan',
-      'daily-copy', 'daily-hint',
-      'weekly-prev', 'weekly-next', 'weekly-this', 'weekly-label', 'weekly-total',
-      'weekly-completed', 'weekly-progress', 'weekly-issues', 'weekly-plan',
-      'weekly-overview', 'weekly-ai', 'weekly-copy', 'weekly-hint',
-      'settings-modal', 'settings-close', 'settings-backdrop', 'settings-title',
-      'cat-chips', 'cat-input', 'cat-add',
-      'task-editor', 'te-title', 'te-category', 'te-priority', 'te-date', 'te-details',
-      'te-save', 'te-cancel', 'te-delete', 'te-close', 'te-backdrop',
-      'w-handle', 'w-clock', 'w-expand', 'w-tray', 'w-more', 'w-menu', 'w-quit', 'w-settings',
-      'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
-      'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
-      'w-daily-nudge', 'w-daily-nudge-text', 'w-daily-progress', 'w-daily-save', 'w-daily-detail', 'w-daily-dismiss',
-      'usage-summary',
-      'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
-      'palette', 'palette-backdrop', 'palette-input', 'palette-list',
-      'app-version', 'check-update',
-      'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
-      'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',
-      'conflict-block', 'conflict-status', 'conflict-list', 'conflict-clear',
-      'backup-block', 'backup-enabled', 'backup-status', 'backup-create', 'backup-import',
-      'backup-open', 'backup-list', 'backup-file',
-      'data-error', 'data-error-text', 'data-error-restore', 'data-error-export'
-    ].forEach(function (id) {
-      D[id] = domUtils.$(id);
-    });
-
-    tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
-    sections = {
-      task: D['view-task'],
-      daily: D['view-daily'],
-      weekly: D['view-weekly']
-    };
-    D.tabs = document.querySelector('.tabs');
-  }
-
   /* ============ v2.7 Markdown 渲染（预览切换） ============ */
   var appEvents = createAppEvents({
     getTabs: function () { return tabs; },
@@ -612,7 +570,7 @@ import { createAppInit } from './appInit.mjs';
     D: D,
     document: document,
     apiCall: apiCall,
-    cacheDom: cacheDom,
+    cacheDom: function () { var dom = domUtils.cacheDom(); tabs = dom.tabs; sections = dom.sections; },
     sessionData: sessionData,
     appEvents: appEvents,
     markdownFields: markdownFields,

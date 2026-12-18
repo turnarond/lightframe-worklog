@@ -3,11 +3,11 @@
 
 import { requireDeps } from './requireDeps.mjs';
 
-const DOM_DEPS = ['getState', 'document'];
+const DOM_DEPS = ['getState', 'document', 'D'];
 
 export function createDomUtils(deps) {
   requireDeps(deps, DOM_DEPS, 'domUtils');
-  const { getState, document } = deps;
+  const { getState, document, D } = deps;
 
   function $(id) { return document.getElementById(id); }
 
@@ -42,5 +42,51 @@ export function createDomUtils(deps) {
     return -1;
   }
 
-  return { $: $, el: el, clear: clear, findIndex: findIndex };
+  // 就地填充 appShell 的 D（绝不重新赋值）：D 被 12+ 工厂按引用捕获。
+  // 返回 tabs/sections，由 appShell 写回自己的状态。
+  function cacheDom() {
+    [
+      'view-task', 'view-daily', 'view-weekly', 'app-main',
+      'quickadd', 'qa-title', 'qa-category', 'qa-date', 'qa-priority', 'qa-parse',
+      'filter-bar', 'filter-text', 'filter-clear',
+      'task-groups',
+      'daily-prev', 'daily-next', 'daily-today', 'daily-label',
+      'daily-total', 'daily-summary', 'daily-ai', 'daily-progress', 'daily-issues', 'daily-plan',
+      'daily-copy', 'daily-hint',
+      'weekly-prev', 'weekly-next', 'weekly-this', 'weekly-label', 'weekly-total',
+      'weekly-completed', 'weekly-progress', 'weekly-issues', 'weekly-plan',
+      'weekly-overview', 'weekly-ai', 'weekly-copy', 'weekly-hint',
+      'settings-modal', 'settings-close', 'settings-backdrop', 'settings-title',
+      'cat-chips', 'cat-input', 'cat-add',
+      'task-editor', 'te-title', 'te-category', 'te-priority', 'te-date', 'te-details',
+      'te-save', 'te-cancel', 'te-delete', 'te-close', 'te-backdrop',
+      'w-handle', 'w-clock', 'w-expand', 'w-tray', 'w-more', 'w-menu', 'w-quit', 'w-settings',
+      'w-body', 'w-cal', 'panel-cal-slot', 'w-calTitle', 'w-prev', 'w-next', 'w-today', 'w-cal-grid', 'w-todayLabel',
+      'w-todayCount', 'w-tlist', 'w-panel', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
+      'w-daily-nudge', 'w-daily-nudge-text', 'w-daily-progress', 'w-daily-save', 'w-daily-detail', 'w-daily-dismiss',
+      'usage-summary',
+      'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
+      'palette', 'palette-backdrop', 'palette-input', 'palette-list',
+      'app-version', 'check-update',
+      'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',
+      'sync-health-state', 'sync-health-last', 'sync-health-pending', 'sync-health-error',
+      'conflict-block', 'conflict-status', 'conflict-list', 'conflict-clear',
+      'backup-block', 'backup-enabled', 'backup-status', 'backup-create', 'backup-import',
+      'backup-open', 'backup-list', 'backup-file',
+      'data-error', 'data-error-text', 'data-error-restore', 'data-error-export'
+    ].forEach(function (id) {
+      D[id] = $(id);
+    });
+
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+    var sections = {
+      task: D['view-task'],
+      daily: D['view-daily'],
+      weekly: D['view-weekly']
+    };
+    D.tabs = document.querySelector('.tabs');
+    return { tabs: tabs, sections: sections };
+  }
+
+  return { $: $, el: el, clear: clear, findIndex: findIndex, cacheDom: cacheDom };
 }
