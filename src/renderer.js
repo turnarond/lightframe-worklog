@@ -314,6 +314,106 @@ import { applyDayRollover } from './dayRollover.mjs';
     await switchTab(tab);
   }
 
+  /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
+  var daily = createDaily({
+    getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
+    dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
+    showToast: showToast, document: document,
+    markUsage: markUsage, onSaved: function () { return dailyView.onDailySaved(); }
+  });
+
+  /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
+  var weekly = createWeekly({
+    getState: () => state, getD: () => D, RP: RP, TM: TM,
+    el: el, clear: clear, mmdd: mmdd, persistSettings: persistSettings,
+    copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
+    document: document
+  });
+  /* ============ 日报与日终条（逻辑在 src/dailyView.mjs） ============ */
+  var dailyView = createDailyView({
+    getState: function () { return state; },
+    D: D,
+    daily: daily,
+    fitWidgetHeight: function () { return widgetView.fitWidgetHeight(); },
+    shouldShowDailyPrompt: shouldShowDailyPrompt,
+    bridge: bridge,
+    document: document,
+    now: function () { return new Date(); }
+  });
+  var weeklyView = createWeeklyView({ weekly: weekly });
+  /* ============ 设置页回访摘要（逻辑在 src/usageView.mjs） ============ */
+  var usageView = createUsageView({ getD: () => D, bridge: bridge });
+  // ---------- 多设备同步 / 冲突中心（逻辑在 src/syncView.mjs） ----------
+  var syncView = createSyncView({
+    getState: function () { return state; },
+    D: D,
+    SC: SC,
+    apiCall: apiCall,
+    bridge: bridge,
+    copyText: copyText,
+    persistSettings: persistSettings,
+    showToast: showToast,
+    document: document,
+    window: window,
+    conflictTypeLabel: conflictTypeLabel,
+    rowSummary: rowSummary
+  });
+  /* ============ 任务列表与详情编辑器（逻辑在 src/taskView.mjs） ============ */
+  var taskView = createTaskView({
+    getState: function () { return state; },
+    D: D,
+    TM: TM,
+    el: el,
+    clear: clear,
+    findIndex: findIndex,
+    GROUP_DEFS: GROUP_DEFS,
+    createDateTrigger: function (getVal, setVal, opts) { return calendar.createDateTrigger(getVal, setVal, opts); },
+    paintTeDateTrigger: function () { if (teDateTrigger) teDateTrigger._paint(); },
+    renderHeader: renderHeader,
+    renderFilterBar: renderFilterBar,
+    renderDailySummary: dailyView.renderDailySummary,
+    renderWeekly: weeklyView.renderWeekly,
+    renderWidget: function () { return widgetView.renderWidget(); },
+    writeApi: writeApi,
+    showToast: showToast,
+    markUsage: markUsage,
+    refreshUsageSummaryIfOpen: usageView.refreshUsageSummaryIfOpen,
+    Editor: Editor,
+    renderMarkdown: function (src) { return window.api.renderMarkdown(src); }
+  });
+  /* ============ 渲染 · 迷你月历（挂件唯一月历，逻辑在 src/calendarView.mjs） ============ */
+  var calendar = createCalendarView({
+    getState: function () { return state; },
+    D: D,
+    TM: TM,
+    el: el,
+    clear: clear,
+    pad2: pad2,
+    mmdd: mmdd,
+    document: document,
+    window: window,
+    renderWidget: function () { return widgetView.renderWidget(); },
+    setViewDay: setViewDay,
+    switchTab: switchTab,
+    openNewTask: function (dueDate) { return widgetView.openNewTask(dueDate); }
+  });
+  /* ============ 挂件渲染（逻辑在 src/widgetView.mjs） ============ */
+  var widgetView = createWidgetView({
+    getState: function () { return state; },
+    D: D,
+    el: el,
+    clear: clear,
+    TM: TM,
+    mmdd: mmdd,
+    weekdayOf: weekdayOf,
+    openEditor: taskView.openEditor,
+    renderWidgetCalendar: calendar.renderWidgetCalendar,
+    renderDailyNudge: dailyView.renderDailyNudge,
+    syncQuickDate: function () { return compose.syncQuickDate(); },
+    bridge: bridge,
+    apiCall: apiCall,
+    document: document
+  });
   /* ============ 渲染 · 速记条（逻辑在 src/composeView.mjs） ============ */
   var compose = createComposeView({
     getState: function () { return state; },
@@ -328,13 +428,67 @@ import { applyDayRollover } from './dayRollover.mjs';
     persistSettings: persistSettings,
     categoryFallback: categoryFallback,
     markUsage: markUsage,
-    refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
-    renderTasks: function () { return taskView.renderTasks(); },
-    renderWidget: function () { return widgetView.renderWidget(); },
+    refreshUsageSummaryIfOpen: usageView.refreshUsageSummaryIfOpen,
+    renderTasks: taskView.renderTasks,
+    renderWidget: widgetView.renderWidget,
     paintQaDateTrigger: function () { if (qaDateTrigger) qaDateTrigger._paint(); },
     document: document
   });
-
+  /* ============ 设置弹窗（逻辑在 src/settingsView.mjs） ============ */
+  var settingsView = createSettingsView({
+    getState: function () { return state; },
+    D: D,
+    el: el,
+    clear: clear,
+    renderVersion: renderVersion,
+    renderSyncArea: syncView.renderSyncArea,
+    renderBackupArea: function () { return backupView.renderBackupArea(); },
+    renderUsageSummary: usageView.renderUsageSummary,
+    loadConflicts: syncView.loadConflicts,
+    renderCategorySelect: compose.renderCategorySelect,
+    persistSettings: persistSettings,
+    showToast: showToast,
+    apiCall: apiCall,
+    defaultHotkey: DEFAULT_SETTINGS.hotkey
+  });
+  /* ============ 数据与备份（逻辑在 src/backupView.mjs） ============ */
+  var backupView = createBackupView({
+    getState: function () { return state; },
+    D: D,
+    el: el,
+    clear: clear,
+    apiCall: apiCall,
+    window: window,
+    showToast: showToast,
+    mergeSettings: mergeSettings,
+    normalizeTasks: normalizeTasks,
+    renderHeader: renderHeader,
+    renderTasks: taskView.renderTasks,
+    renderWidget: widgetView.renderWidget,
+    renderDaily: dailyView.renderDaily,
+    renderWeekly: weeklyView.renderWeekly,
+    renderSettings: settingsView.renderSettings,
+    applyWidgetStyle: widgetView.applyWidgetStyle,
+    renderSyncArea: syncView.renderSyncArea,
+    backupStatusText: backupStatusText,
+    fmtBackupTime: fmtBackupTime,
+    backupItemMeta: backupItemMeta,
+    corruptKeys: corruptKeys,
+    corruptText: corruptText
+  });
+  // ---------- 命令面板（Ctrl+K，逻辑在 src/paletteView.mjs） ----------
+  var paletteView = createPaletteView({
+    getState: function () { return state; },
+    D: D,
+    document: document,
+    actions: {
+      switchTab: switchTab,
+      setViewDay: setViewDay,
+      openSettings: settingsView.openSettings,
+      toggleExpand: widgetView.toggleExpand,
+      openEditor: taskView.openEditor
+    }
+  });
 
   /* ============ 渲染 · 任务列表 ============ */
 
@@ -358,102 +512,13 @@ import { applyDayRollover } from './dayRollover.mjs';
     widgetView.renderWidget();
   }
 
-  /* ============ 任务列表与详情编辑器（逻辑在 src/taskView.mjs） ============ */
-  var taskView = createTaskView({
-    getState: function () { return state; },
-    D: D,
-    TM: TM,
-    el: el,
-    clear: clear,
-    findIndex: findIndex,
-    GROUP_DEFS: GROUP_DEFS,
-    createDateTrigger: function (getVal, setVal, opts) { return calendar.createDateTrigger(getVal, setVal, opts); },
-    paintTeDateTrigger: function () { if (teDateTrigger) teDateTrigger._paint(); },
-    renderHeader: renderHeader,
-    renderFilterBar: renderFilterBar,
-    renderDailySummary: function () { return dailyView.renderDailySummary(); },
-    renderWeekly: function () { return weeklyView.renderWeekly(); },
-    renderWidget: function () { return widgetView.renderWidget(); },
-    writeApi: writeApi,
-    showToast: showToast,
-    markUsage: markUsage,
-    refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
-    Editor: Editor,
-    renderMarkdown: function (src) { return window.api.renderMarkdown(src); }
-  });
-
-  /* ============ 渲染 · 迷你月历（挂件唯一月历，逻辑在 src/calendarView.mjs） ============ */
-  var calendar = createCalendarView({
-    getState: function () { return state; },
-    D: D,
-    TM: TM,
-    el: el,
-    clear: clear,
-    pad2: pad2,
-    mmdd: mmdd,
-    document: document,
-    window: window,
-    renderWidget: function () { return widgetView.renderWidget(); },
-    setViewDay: setViewDay,
-    switchTab: switchTab,
-    openNewTask: function (dueDate) { return widgetView.openNewTask(dueDate); }
-  });
-
-  /* ============ 挂件渲染（逻辑在 src/widgetView.mjs） ============ */
-  var widgetView = createWidgetView({
-    getState: function () { return state; },
-    D: D,
-    el: el,
-    clear: clear,
-    TM: TM,
-    mmdd: mmdd,
-    weekdayOf: weekdayOf,
-    openEditor: taskView.openEditor,
-    renderWidgetCalendar: calendar.renderWidgetCalendar,
-    renderDailyNudge: function () { return dailyView.renderDailyNudge(); },
-    syncQuickDate: compose.syncQuickDate,
-    bridge: bridge,
-    apiCall: apiCall,
-    document: document
-  });
-
   var teDateTrigger = null;
   var qaDateTrigger = null;
-
-  /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
 
   function setSaveHint(node, text, saved) {
     node.textContent = text;
     node.classList.toggle('saved', !!saved);
   }
-
-  var daily = createDaily({
-    getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
-    dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
-    showToast: showToast, document: document,
-    markUsage: markUsage, onSaved: function () { return dailyView.onDailySaved(); }
-  });
-  /* ============ 日报与日终条（逻辑在 src/dailyView.mjs） ============ */
-  var dailyView = createDailyView({
-    getState: function () { return state; },
-    D: D,
-    daily: daily,
-    fitWidgetHeight: widgetView.fitWidgetHeight,
-    shouldShowDailyPrompt: shouldShowDailyPrompt,
-    bridge: bridge,
-    document: document,
-    now: function () { return new Date(); }
-  });
-
-  /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
-
-  var weekly = createWeekly({
-    getState: () => state, getD: () => D, RP: RP, TM: TM,
-    el: el, clear: clear, mmdd: mmdd, persistSettings: persistSettings,
-    copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
-    document: document
-  });
-  var weeklyView = createWeeklyView({ weekly: weekly });
 
   /* ============ 设置弹窗 ============ */
 
@@ -477,82 +542,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     });
   }
 
-  /* ============ 数据与备份（逻辑在 src/backupView.mjs） ============ */
-  var backupView = createBackupView({
-    getState: function () { return state; },
-    D: D,
-    el: el,
-    clear: clear,
-    apiCall: apiCall,
-    window: window,
-    showToast: showToast,
-    mergeSettings: mergeSettings,
-    normalizeTasks: normalizeTasks,
-    renderHeader: renderHeader,
-    renderTasks: taskView.renderTasks,
-    renderWidget: widgetView.renderWidget,
-    renderDaily: dailyView.renderDaily,
-    renderWeekly: weeklyView.renderWeekly,
-    renderSettings: function () { return settingsView.renderSettings(); },
-    applyWidgetStyle: widgetView.applyWidgetStyle,
-    renderSyncArea: function () { return syncView.renderSyncArea(); },
-    backupStatusText: backupStatusText,
-    fmtBackupTime: fmtBackupTime,
-    backupItemMeta: backupItemMeta,
-    corruptKeys: corruptKeys,
-    corruptText: corruptText
-  });
-
-  /* ============ 设置页回访摘要（逻辑在 src/usageView.mjs） ============ */
-  var usageView = createUsageView({ getD: () => D, bridge: bridge });
-
-  /* ============ 设置弹窗（逻辑在 src/settingsView.mjs） ============ */
-  var settingsView = createSettingsView({
-    getState: function () { return state; },
-    D: D,
-    el: el,
-    clear: clear,
-    renderVersion: renderVersion,
-    renderSyncArea: function () { return syncView.renderSyncArea(); },
-    renderBackupArea: backupView.renderBackupArea,
-    renderUsageSummary: usageView.renderUsageSummary,
-    loadConflicts: function () { return syncView.loadConflicts(); },
-    renderCategorySelect: compose.renderCategorySelect,
-    persistSettings: persistSettings,
-    showToast: showToast,
-    apiCall: apiCall,
-    defaultHotkey: DEFAULT_SETTINGS.hotkey
-  });
-
-  // ---------- 多设备同步 / 冲突中心（逻辑在 src/syncView.mjs） ----------
-  var syncView = createSyncView({
-    getState: function () { return state; },
-    D: D,
-    SC: SC,
-    apiCall: apiCall,
-    bridge: bridge,
-    copyText: copyText,
-    persistSettings: persistSettings,
-    showToast: showToast,
-    document: document,
-    window: window,
-    conflictTypeLabel: conflictTypeLabel,
-    rowSummary: rowSummary
-  });
-
-  // ---------- 命令面板（Ctrl+K，逻辑在 src/paletteView.mjs） ----------
-  var paletteView = createPaletteView({
-    getState: function () { return state; },
-    D: D,
-    document: document,
-    actions: {
-      switchTab: switchTab,
-      setViewDay: setViewDay,
-      openSettings: settingsView.openSettings,
-      toggleExpand: widgetView.toggleExpand,
-      openEditor: taskView.openEditor
-    }
-  });
   /* ============ 事件绑定 ============ */
 
   function setupMdField(textareaId) {
