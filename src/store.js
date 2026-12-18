@@ -341,6 +341,41 @@ function createUsageStore(filePath) {
   };
 }
 
+const FOCUS_KEEP_DAYS = 400;
+const FOCUS_MAX_SESSIONS = 2000;
+
+function normalizeFocusSessions(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sessions)) return [];
+  return raw.sessions.filter(function (s) {
+    return s && typeof s.id === 'string' && Number.isFinite(s.endedAt) && s.endedAt > 0;
+  });
+}
+
+/** 专注会话：只追加；按最近一条的 endedAt 往前保留 400 天、最多 2000 条。 */
+function createFocusStore(filePath, options) {
+  const beforeWrite = withHook(options);
+  return {
+    async load() {
+      const r = await readJsonWithStatus(filePath);
+      return { version: 1, sessions: normalizeFocusSessions(r.data) };
+    },
+    async append(session) {
+      const entry = Object.assign({}, session);
+      if (!entry.id || !(entry.endedAt > 0)) throw new Error('focus session 缺少 id/endedAt');
+      const data = await this.load();
+      data.sessions.push(entry);
+      const horizon = data.sessions.reduce(function (m, s) { return Math.max(m, s.endedAt); }, 0);
+      const cutoff = horizon - FOCUS_KEEP_DAYS * 24 * 3600 * 1000;
+      data.sessions = data.sessions
+        .filter(function (s) { return s.endedAt >= cutoff; })
+        .slice(-FOCUS_MAX_SESSIONS);
+      await beforeWrite();
+      await writeJson(filePath, data);
+      return data.sessions.length;
+    }
+  };
+}
+
 // 冲突快照独立落盘：不参与同步，也不挂 beforeWrite（不进自动备份）。
 function createConflictStore(filePath, options) {
   const beforeWrite = withHook(options);
@@ -364,5 +399,6 @@ module.exports = {
   createSettingsStore: createSettingsStore,
   createSyncMetaStore: createSyncMetaStore,
   createConflictStore: createConflictStore,
-  createUsageStore: createUsageStore
+  createUsageStore: createUsageStore,
+  createFocusStore: createFocusStore
 };

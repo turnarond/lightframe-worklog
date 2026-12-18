@@ -506,3 +506,20 @@ test('Usage store: 400 天窗口边界——锚点前 400 天裁剪', async () =
   assert.equal(data.days[ymd(tooOld)], undefined, '第 401 个桶被裁剪');
   assert.equal(Object.keys(data.days).length, 1);
 });
+
+test('专注 store: append 往返并按 400 天窗口裁剪', async () => {
+  const file = path.join(tmpDir(), 'focus.json');
+  const store = S.createFocusStore(file);
+  const now = Date.now();
+  await store.append({ id: 'new', taskId: 't1', taskTitle: '写代码', startedAt: now - 1500000, endedAt: now, durationMs: 1500000 });
+  await store.append({ id: 'old', taskId: null, taskTitle: '', startedAt: now - 500 * 86400000, endedAt: now - 401 * 86400000, durationMs: 60000 });
+  const data = await store.load();
+  assert.deepEqual(data.sessions.map((s) => s.id), ['new'], '401 天前的会话被裁剪');
+  assert.equal(data.sessions[0].taskTitle, '写代码');
+});
+
+test('专注 store: 损坏文件降级为空', async () => {
+  const file = path.join(tmpDir(), 'focus.json');
+  writeRaw(file, '{ 不是 JSON');
+  assert.deepEqual(await S.createFocusStore(file).load(), { version: 1, sessions: [] });
+});
