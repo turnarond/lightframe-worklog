@@ -222,7 +222,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       });
       if (!changed) return;
       renderHeader();
-      renderTasks();
+      taskView.renderTasks();
       renderWidget();
       renderDailyNudge();
       if (state.tab === 'daily') renderDaily();
@@ -290,7 +290,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     state.tab = name;
     applyTabUI();
     if (name === 'task') {
-      renderTasks();
+      taskView.renderTasks();
       renderWidget();
     } else if (name === 'daily') {
       renderDaily();
@@ -329,7 +329,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     categoryFallback: categoryFallback,
     markUsage: markUsage,
     refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
-    renderTasks: renderTasks,
+    renderTasks: function () { return taskView.renderTasks(); },
     renderWidget: renderWidget,
     paintQaDateTrigger: function () { if (qaDateTrigger) qaDateTrigger._paint(); },
     document: document
@@ -354,7 +354,7 @@ import { applyDayRollover } from './dayRollover.mjs';
   function setViewDay(dateStr) {
     state.viewDay = dateStr || state.today;
     compose.syncQuickDate();
-    renderTasks();
+    taskView.renderTasks();
     renderWidget();
   }
 
@@ -381,17 +381,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     Editor: Editor,
     renderMarkdown: function (src) { return window.api.renderMarkdown(src); }
   });
-
-  function buildTaskRow(task) { return taskView.buildTaskRow(task); }
-  function renderTasks() { return taskView.renderTasks(); }
-  function toggleTask(id) { return taskView.toggleTask(id); }
-  function updateTask(id, patch) { return taskView.updateTask(id, patch); }
-  function deleteTask(id) { return taskView.deleteTask(id); }
-  function openEditor(id) { return taskView.openEditor(id); }
-  function closeEditor() { return taskView.closeEditor(); }
-  async function saveEditor() { return taskView.saveEditor(); }
-  async function deleteFromEditor() { return taskView.deleteFromEditor(); }
-  function onDetailsKeydown(event) { return taskView.onDetailsKeydown(event); }
 
   /* ============ 渲染 · 迷你月历（挂件唯一月历，逻辑在 src/calendarView.mjs） ============ */
   var calendar = createCalendarView({
@@ -434,7 +423,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     TM: TM,
     mmdd: mmdd,
     weekdayOf: weekdayOf,
-    openEditor: openEditor,
+    openEditor: taskView.openEditor,
     renderWidgetCalendar: renderWidgetCalendar,
     renderDailyNudge: renderDailyNudge,
     syncQuickDate: compose.syncQuickDate,
@@ -534,7 +523,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     mergeSettings: mergeSettings,
     normalizeTasks: normalizeTasks,
     renderHeader: renderHeader,
-    renderTasks: renderTasks,
+    renderTasks: taskView.renderTasks,
     renderWidget: renderWidget,
     renderDaily: renderDaily,
     renderWeekly: weeklyView.renderWeekly,
@@ -618,7 +607,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       setViewDay: setViewDay,
       openSettings: openSettings,
       toggleExpand: toggleExpand,
-      openEditor: openEditor
+      openEditor: taskView.openEditor
     }
   });
   function paletteCommands() { return paletteView.paletteCommands(); }
@@ -681,7 +670,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     compose.renderCategorySelect();
     compose.renderPriorityButtons();
     setupDateFields();
-    renderTasks();
+    taskView.renderTasks();
     renderWidget();
     renderDaily();
     weeklyView.renderWeekly();
@@ -807,14 +796,14 @@ import { applyDayRollover } from './dayRollover.mjs';
     checkForUpdate: checkForUpdate,
     clearConflicts: clearConflicts,
     clearSyncCode: clearSyncCode,
-    closeEditor: closeEditor,
+    closeEditor: taskView.closeEditor,
     closePalette: closePalette,
     closeSettings: closeSettings,
     conflictThrottle: conflictThrottle,
     copyDaily: copyDaily,
     copySyncCode: copySyncCode,
     copyWeekly: weeklyView.copyWeekly,
-    deleteFromEditor: deleteFromEditor,
+    deleteFromEditor: taskView.deleteFromEditor,
     dismissDailyNudge: dismissDailyNudge,
     flushDailySave: flushDailySave,
     flushWeeklyPlan: weeklyView.flushWeeklyPlan,
@@ -826,7 +815,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     loadConflicts: loadConflicts,
     mergeSettings: mergeSettings,
     normalizeTasks: normalizeTasks,
-    onDetailsKeydown: onDetailsKeydown,
+    onDetailsKeydown: taskView.onDetailsKeydown,
     onManualSync: onManualSync,
     onPriorityClick: compose.onPriorityClick,
     openPalette: openPalette,
@@ -841,12 +830,12 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderQuickParse: compose.renderQuickParse,
     renderSettings: renderSettings,
     renderSyncArea: renderSyncArea,
-    renderTasks: renderTasks,
+    renderTasks: taskView.renderTasks,
     renderWeekly: weeklyView.renderWeekly,
     renderWidget: renderWidget,
     restoreBackup: restoreBackup,
     runPalette: runPalette,
-    saveEditor: saveEditor,
+    saveEditor: taskView.saveEditor,
     saveInlineDaily: saveInlineDaily,
     scheduleDailySave: scheduleDailySave,
     scheduleWeeklyPlanSave: weeklyView.scheduleWeeklyPlanSave,
