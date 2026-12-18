@@ -27,9 +27,10 @@ test('isCleanStatus 只接受空输出', () => {
 });
 
 test('releaseCommands 不含自动执行', () => {
-  const cmds = lib.releaseCommands('2.12.0');
+  const cmds = lib.releaseCommands('2.12.0', null, '2026-12-18');
   assert.ok(cmds.some((c) => c.startsWith('git push origin main')));
   assert.ok(cmds.some((c) => c.includes('gh release create v2.12.0')));
+  assert.ok(cmds.some((c) => c.includes('git tag -a v2.12.0 -m "v2.12.0 · 2026-12-18"')), 'tag 日期必须用实际日期，不得硬编码');
 });
 
 test('findCachedElectron 找到 electron-v45.4.1 zip', () => {

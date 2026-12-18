@@ -136,7 +136,8 @@ function collectSyntaxTargets(root) {
   return targets;
 }
 
-function releaseCommands(version, assets) {
+function releaseCommands(version, assets, date) {
+  const day = date || new Date().toLocaleDateString('sv-SE');
   const files = assets && assets.length ? assets : [
     'dist/lightframe-worklog-setup-' + version + '.exe',
     'dist/lightframe-worklog-setup-' + version + '.exe.blockmap',
@@ -144,7 +145,7 @@ function releaseCommands(version, assets) {
   ];
   return [
     'git push origin main',
-    'git tag -a v' + version + ' -m "v' + version + ' · 2026-11-22"',
+    'git tag -a v' + version + ' -m "v' + version + ' · ' + day + '"',
     'git push origin v' + version,
     'gh release create v' + version + ' ' + files.join(' ') + ' --notes-file dist/release-notes-' + version + '.md'
   ];
