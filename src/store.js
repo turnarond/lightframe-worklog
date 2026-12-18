@@ -354,24 +354,37 @@ function normalizeFocusSessions(raw) {
 /** 专注会话：只追加；按最近一条的 endedAt 往前保留 400 天、最多 2000 条。 */
 function createFocusStore(filePath, options) {
   const beforeWrite = withHook(options);
+  let queue = Promise.resolve();
+
+  async function load() {
+    const r = await readJsonWithStatus(filePath);
+    return { version: 1, sessions: normalizeFocusSessions(r.data) };
+  }
+
+  async function appendNow(session) {
+    const entry = Object.assign({}, session);
+    if (!entry.id || !(entry.endedAt > 0)) throw new Error('focus session 缺少 id/endedAt');
+    const data = await load();
+    data.sessions.push(entry);
+    const horizon = data.sessions.reduce(function (m, s) { return Math.max(m, s.endedAt); }, 0);
+    const cutoff = horizon - FOCUS_KEEP_DAYS * 24 * 3600 * 1000;
+    data.sessions = data.sessions
+      .filter(function (s) { return s.endedAt >= cutoff; })
+      .slice(-FOCUS_MAX_SESSIONS);
+    await beforeWrite();
+    await writeJson(filePath, data);
+    return data.sessions.length;
+  }
+
   return {
-    async load() {
-      const r = await readJsonWithStatus(filePath);
-      return { version: 1, sessions: normalizeFocusSessions(r.data) };
-    },
-    async append(session) {
-      const entry = Object.assign({}, session);
-      if (!entry.id || !(entry.endedAt > 0)) throw new Error('focus session 缺少 id/endedAt');
-      const data = await this.load();
-      data.sessions.push(entry);
-      const horizon = data.sessions.reduce(function (m, s) { return Math.max(m, s.endedAt); }, 0);
-      const cutoff = horizon - FOCUS_KEEP_DAYS * 24 * 3600 * 1000;
-      data.sessions = data.sessions
-        .filter(function (s) { return s.endedAt >= cutoff; })
-        .slice(-FOCUS_MAX_SESSIONS);
-      await beforeWrite();
-      await writeJson(filePath, data);
-      return data.sessions.length;
+    load: load,
+    append(session) {
+      // 整个 load→push→裁剪→write 入队串行：writeJson 只串行物理写入，防不住旧快照覆盖
+      const run = queue.then(function () {
+        return appendNow(session);
+      });
+      queue = run.catch(function () {});
+      return run;
     }
   };
 }

@@ -523,3 +523,42 @@ test('专注 store: 损坏文件降级为空', async () => {
   writeRaw(file, '{ 不是 JSON');
   assert.deepEqual(await S.createFocusStore(file).load(), { version: 1, sessions: [] });
 });
+
+test('专注 store: 并发 append 不丢会话', async () => {
+  const file = path.join(tmpDir(), 'focus-concurrent.json');
+  const store = S.createFocusStore(file);
+  const now = Date.now();
+  await Promise.all([
+    store.append({ id: 'a', taskId: 't1', taskTitle: 'A', startedAt: now - 1000, endedAt: now, durationMs: 1000 }),
+    store.append({ id: 'b', taskId: 't2', taskTitle: 'B', startedAt: now - 2000, endedAt: now - 500, durationMs: 1500 })
+  ]);
+  const data = await store.load();
+  assert.deepEqual(data.sessions.map((s) => s.id).sort(), ['a', 'b'], '并发 append 两条都保留');
+});
+
+test('专注 store: 超过 2000 条只保留最近 2000 条', async () => {
+  const file = path.join(tmpDir(), 'focus-cap.json');
+  const now = Date.now();
+  const sessions = [];
+  for (let i = 0; i < 2000; i++) {
+    sessions.push({ id: 'old-' + i, taskId: null, taskTitle: '', startedAt: now - i * 1000, endedAt: now - i * 1000, durationMs: 1000 });
+  }
+  writeRaw(file, JSON.stringify({ version: 1, sessions: sessions }));
+  const kept = await S.createFocusStore(file).append({ id: 'fresh', taskId: null, taskTitle: '', startedAt: now, endedAt: now + 1, durationMs: 1 });
+  assert.equal(kept, 2000);
+  const data = await S.createFocusStore(file).load();
+  assert.equal(data.sessions.length, 2000);
+  assert.equal(data.sessions[data.sessions.length - 1].id, 'fresh');
+  assert.equal(data.sessions.some((s) => s.id === 'old-0'), false, '最旧一条被截断');
+});
+
+test('专注 store: append 拒绝缺 id 或 endedAt≤0，且队列不中断', async () => {
+  const file = path.join(tmpDir(), 'focus-invalid.json');
+  const store = S.createFocusStore(file);
+  await assert.rejects(store.append({ id: '', endedAt: Date.now() }), /缺少 id\/endedAt/);
+  await assert.rejects(store.append({ id: 'x', endedAt: 0 }), /缺少 id\/endedAt/);
+  await assert.rejects(store.append({ id: 'y' }), /缺少 id\/endedAt/);
+  assert.deepEqual(await store.load(), { version: 1, sessions: [] }, '无效入参不落盘');
+  await store.append({ id: 'ok', endedAt: Date.now() });
+  assert.deepEqual((await store.load()).sessions.map((s) => s.id), ['ok'], '失败后队列仍可用');
+});
