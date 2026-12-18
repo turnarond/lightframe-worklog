@@ -555,7 +555,6 @@ import { applyDayRollover } from './dayRollover.mjs';
   });
   /* ============ 事件绑定 ============ */
 
-  function bindEvents() { return appEvents.bindEvents(); }
   function setupMdField(textareaId) {
     var ta = D[textareaId];
     if (!ta) return;
@@ -592,8 +591,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     initDates();
     await loadAll();
 
-    bindEvents();
-    subscribeBridge();
+    appEvents.bindEvents();
+    appEvents.subscribeBridge();
 
     renderHeader();
     startClock();
@@ -710,8 +709,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     }
   }
 
-
-  function subscribeBridge() { return appEvents.subscribeBridge(); }
 
   /* ============ v2.7 Markdown 渲染（预览切换） ============ */
   var appEvents = createAppEvents({
