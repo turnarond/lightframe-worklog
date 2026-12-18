@@ -286,7 +286,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     if (!validTab(name)) return;
     // 切走之前先把待保存的输入落盘，避免丢字
     await flushDailySave();
-    await flushWeeklyPlan();
+    await weeklyView.flushWeeklyPlan();
     state.tab = name;
     applyTabUI();
     if (name === 'task') {
@@ -295,7 +295,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     } else if (name === 'daily') {
       renderDaily();
     } else {
-      renderWeekly();
+      weeklyView.renderWeekly();
     }
     D['app-main'].scrollTop = 0;
   }
@@ -378,7 +378,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderHeader: renderHeader,
     renderFilterBar: renderFilterBar,
     renderDailySummary: renderDailySummary,
-    renderWeekly: renderWeekly,
+    renderWeekly: function () { return weeklyView.renderWeekly(); },
     renderWidget: renderWidget,
     writeApi: writeApi,
     showToast: showToast,
@@ -505,11 +505,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     document: document
   });
   var weeklyView = createWeeklyView({ weekly: weekly });
-  function renderWeekly() { return weeklyView.renderWeekly(); }
-  function scheduleWeeklyPlanSave() { return weeklyView.scheduleWeeklyPlanSave(); }
-  function flushWeeklyPlan() { return weeklyView.flushWeeklyPlan(); }
-  function goWeek(delta) { return weeklyView.goWeek(delta); }
-  function copyWeekly() { return weeklyView.copyWeekly(); }
 
   /* ============ 设置弹窗 ============ */
 
@@ -548,7 +543,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderTasks: renderTasks,
     renderWidget: renderWidget,
     renderDaily: renderDaily,
-    renderWeekly: renderWeekly,
+    renderWeekly: weeklyView.renderWeekly,
     renderSettings: renderSettings,
     applyWidgetStyle: applyWidgetStyle,
     renderSyncArea: renderSyncArea,
@@ -695,7 +690,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderTasks();
     renderWidget();
     renderDaily();
-    renderWeekly();
+    weeklyView.renderWeekly();
     renderSettings();
     setupMarkdownFields();
     applyTabUI();
@@ -824,14 +819,14 @@ import { applyDayRollover } from './dayRollover.mjs';
     conflictThrottle: conflictThrottle,
     copyDaily: copyDaily,
     copySyncCode: copySyncCode,
-    copyWeekly: copyWeekly,
+    copyWeekly: weeklyView.copyWeekly,
     deleteFromEditor: deleteFromEditor,
     dismissDailyNudge: dismissDailyNudge,
     flushDailySave: flushDailySave,
-    flushWeeklyPlan: flushWeeklyPlan,
+    flushWeeklyPlan: weeklyView.flushWeeklyPlan,
     generateSyncCode: generateSyncCode,
     goDaily: goDaily,
-    goWeek: goWeek,
+    goWeek: weeklyView.goWeek,
     handleAdd: handleAdd,
     importBackupFile: importBackupFile,
     loadConflicts: loadConflicts,
@@ -853,14 +848,14 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderSettings: renderSettings,
     renderSyncArea: renderSyncArea,
     renderTasks: renderTasks,
-    renderWeekly: renderWeekly,
+    renderWeekly: weeklyView.renderWeekly,
     renderWidget: renderWidget,
     restoreBackup: restoreBackup,
     runPalette: runPalette,
     saveEditor: saveEditor,
     saveInlineDaily: saveInlineDaily,
     scheduleDailySave: scheduleDailySave,
-    scheduleWeeklyPlanSave: scheduleWeeklyPlanSave,
+    scheduleWeeklyPlanSave: weeklyView.scheduleWeeklyPlanSave,
     setViewDay: setViewDay,
     shiftMonth: shiftMonth,
     shiftWeek: shiftWeek,
