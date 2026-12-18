@@ -32,7 +32,8 @@
   与发布烟测的 EPERM 同根因：并发写共享同一临时文件并互相 rename。
 - GREEN：`node --test src/store.test.js` 34/34；`npm test` **439/439**；`npm run smoke:boot` PASS；打包版 `smoke` 待回填。
 - 评审补测：①「前一个写失败不阻塞后续写」；②「rename 失败时清理临时文件并如实抛错」。旧实现实测 33/36（3 红），修复后 **36/36** 全绿。
-- 结果: PASS（`node --test src/store.test.js` 36/36、`npm test` 439/439、`npm run smoke:boot` PASS；打包版 smoke 待重建后回填）
+- 结果: PASS（`node --test src/store.test.js` 36/36、`npm test` 439/439、`npm run smoke:boot` PASS）
+- 打包版烟测：发布构建连续 3 次（端口 9761/9762/9763）全部 PASS，均 `PASS 无 console.error`（修复前同一流程在 9761 实锤 EPERM）。
 
 ## 文档影响
 
