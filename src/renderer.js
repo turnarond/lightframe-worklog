@@ -367,7 +367,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     clear: clear,
     findIndex: findIndex,
     GROUP_DEFS: GROUP_DEFS,
-    createDateTrigger: createDateTrigger,
+    createDateTrigger: function (getVal, setVal, opts) { return calendar.createDateTrigger(getVal, setVal, opts); },
     paintTeDateTrigger: function () { if (teDateTrigger) teDateTrigger._paint(); },
     renderHeader: renderHeader,
     renderFilterBar: renderFilterBar,
@@ -399,21 +399,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     openNewTask: openNewTask
   });
 
-  function shiftMonth(delta) { return calendar.shiftMonth(delta); }
-  function weekDates(anchorStr) { return calendar.weekDates(anchorStr); }
-  function shiftWeek(delta) { return calendar.shiftWeek(delta); }
-  function monthCellsMonFirst(year, month) { return calendar.monthCellsMonFirst(year, month); }
-  function closeDatePopover() { return calendar.closeDatePopover(); }
-  function openDatePopover(anchor, currentISO, onPick) { return calendar.openDatePopover(anchor, currentISO, onPick); }
-  function createDateTrigger(getVal, setVal, opts) { return calendar.createDateTrigger(getVal, setVal, opts); }
-  function setupDateFields() {
-    var triggers = calendar.setupDateFields();
-    qaDateTrigger = triggers.qa;
-    teDateTrigger = triggers.te;
-  }
-  function renderWidgetCalendar() { return calendar.renderWidgetCalendar(); }
-  function onWidgetDayClick(dateStr) { return calendar.onWidgetDayClick(dateStr); }
-
   /* ============ 挂件渲染（逻辑在 src/widgetView.mjs） ============ */
   var widgetView = createWidgetView({
     getState: function () { return state; },
@@ -424,7 +409,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     mmdd: mmdd,
     weekdayOf: weekdayOf,
     openEditor: taskView.openEditor,
-    renderWidgetCalendar: renderWidgetCalendar,
+    renderWidgetCalendar: calendar.renderWidgetCalendar,
     renderDailyNudge: renderDailyNudge,
     syncQuickDate: compose.syncQuickDate,
     bridge: bridge,
@@ -669,7 +654,9 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderPinButton();
     compose.renderCategorySelect();
     compose.renderPriorityButtons();
-    setupDateFields();
+    var triggers = calendar.setupDateFields();
+    qaDateTrigger = triggers.qa;
+    teDateTrigger = triggers.te;
     taskView.renderTasks();
     renderWidget();
     renderDaily();
@@ -840,8 +827,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     scheduleDailySave: scheduleDailySave,
     scheduleWeeklyPlanSave: weeklyView.scheduleWeeklyPlanSave,
     setViewDay: setViewDay,
-    shiftMonth: shiftMonth,
-    shiftWeek: shiftWeek,
+    shiftMonth: calendar.shiftMonth,
+    shiftWeek: calendar.shiftWeek,
     showToast: showToast,
     state: state,
     switchTab: switchTab,
