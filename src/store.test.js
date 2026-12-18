@@ -573,3 +573,14 @@ test('DEFAULT_SETTINGS 包含专注配置（旧设置文件自动补齐）', asy
   assert.deepEqual(loaded.focus, S.DEFAULT_SETTINGS.focus);
   assert.equal(loaded.hotkey, 'Alt+Space');
 });
+
+test('设置 store: 存储部分字段 focus 仍逐字段补齐', async () => {
+  const file = path.join(tmpDir(), 'settings-focus-partial.json');
+  writeRaw(file, JSON.stringify({ focus: { workMin: 50 } }));
+  const loaded = await S.createSettingsStore(file).load();
+  assert.equal(loaded.focus.workMin, 50);
+  assert.equal(loaded.focus.shortBreakMin, S.DEFAULT_SETTINGS.focus.shortBreakMin);
+  assert.equal(loaded.focus.longBreakMin, S.DEFAULT_SETTINGS.focus.longBreakMin);
+  assert.equal(loaded.focus.longBreakEvery, S.DEFAULT_SETTINGS.focus.longBreakEvery);
+  assert.equal(loaded.focus.sound, S.DEFAULT_SETTINGS.focus.sound);
+});

@@ -33,7 +33,7 @@ const DEFAULT_SETTINGS = {
   focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true }
 };
 
-const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture'];
+const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture', 'focus'];
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const USAGE_EVENTS = ['open', 'capture', 'completion', 'daily-close', 'nudge-sent', 'nudge-snooze'];
