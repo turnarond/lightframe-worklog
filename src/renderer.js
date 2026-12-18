@@ -511,13 +511,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     corruptText: corruptText
   });
 
-  async function renderBackupArea() { return backupView.renderBackupArea(); }
-  async function restoreBackup(id, item) { return backupView.restoreBackup(id, item); }
-  async function exportBackup(id) { return backupView.exportBackup(id); }
-  async function importBackupFile(file) { return backupView.importBackupFile(file); }
-  async function reloadAllData() { return backupView.reloadAllData(); }
-  function applyDataStatus(status) { return backupView.applyDataStatus(status); }
-
   /* ============ 设置页回访摘要（逻辑在 src/usageView.mjs） ============ */
   var usageView = createUsageView({ getD: () => D, bridge: bridge });
 
@@ -529,7 +522,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     clear: clear,
     renderVersion: renderVersion,
     renderSyncArea: renderSyncArea,
-    renderBackupArea: renderBackupArea,
+    renderBackupArea: backupView.renderBackupArea,
     renderUsageSummary: usageView.renderUsageSummary,
     loadConflicts: loadConflicts,
     renderCategorySelect: compose.renderCategorySelect,
@@ -764,7 +757,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     TM: TM,
     addCategory: addCategory,
     apiCall: apiCall,
-    applyDataStatus: applyDataStatus,
+    applyDataStatus: backupView.applyDataStatus,
     applyHotkey: applyHotkey,
     applySyncCode: applySyncCode,
     applyWidgetStyle: applyWidgetStyle,
@@ -787,7 +780,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     goDaily: dailyView.goDaily,
     goWeek: weeklyView.goWeek,
     handleAdd: compose.handleAdd,
-    importBackupFile: importBackupFile,
+    importBackupFile: backupView.importBackupFile,
     loadConflicts: loadConflicts,
     mergeSettings: mergeSettings,
     normalizeTasks: normalizeTasks,
@@ -799,7 +792,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     openView: openView,
     patchSettings: patchSettings,
     persistSettings: persistSettings,
-    renderBackupArea: renderBackupArea,
+    renderBackupArea: backupView.renderBackupArea,
     renderDaily: dailyView.renderDaily,
     renderHeader: renderHeader,
     renderPalette: renderPalette,
@@ -809,7 +802,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderTasks: taskView.renderTasks,
     renderWeekly: weeklyView.renderWeekly,
     renderWidget: renderWidget,
-    restoreBackup: restoreBackup,
+    restoreBackup: backupView.restoreBackup,
     runPalette: runPalette,
     saveEditor: taskView.saveEditor,
     saveInlineDaily: dailyView.saveInlineDaily,
