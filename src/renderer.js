@@ -328,7 +328,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     persistSettings: persistSettings,
     categoryFallback: categoryFallback,
     markUsage: markUsage,
-    refreshUsageSummaryIfOpen: refreshUsageSummaryIfOpen,
+    refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
     renderTasks: renderTasks,
     renderWidget: renderWidget,
     paintQaDateTrigger: function () { if (qaDateTrigger) qaDateTrigger._paint(); },
@@ -383,7 +383,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     writeApi: writeApi,
     showToast: showToast,
     markUsage: markUsage,
-    refreshUsageSummaryIfOpen: refreshUsageSummaryIfOpen,
+    refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
     Editor: Editor,
     renderMarkdown: function (src) { return window.api.renderMarkdown(src); }
   });
@@ -568,8 +568,6 @@ import { applyDayRollover } from './dayRollover.mjs';
 
   /* ============ 设置页回访摘要（逻辑在 src/usageView.mjs） ============ */
   var usageView = createUsageView({ getD: () => D, bridge: bridge });
-  function refreshUsageSummaryIfOpen() { return usageView.refreshUsageSummaryIfOpen(); }
-  async function renderUsageSummary() { return usageView.renderUsageSummary(); }
 
   /* ============ 设置弹窗（逻辑在 src/settingsView.mjs） ============ */
   var settingsView = createSettingsView({
@@ -580,7 +578,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderVersion: renderVersion,
     renderSyncArea: renderSyncArea,
     renderBackupArea: renderBackupArea,
-    renderUsageSummary: renderUsageSummary,
+    renderUsageSummary: usageView.renderUsageSummary,
     loadConflicts: loadConflicts,
     renderCategorySelect: renderCategorySelect,
     persistSettings: persistSettings,

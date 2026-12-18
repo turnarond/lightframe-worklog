@@ -1,0 +1,333 @@
+{
+  "version": 1,
+  "wrappers": {
+    "copyText": {
+      "view": "ipc",
+      "line": 175
+    },
+    "renderCategorySelect": {
+      "view": "compose",
+      "line": 338
+    },
+    "renderPriorityButtons": {
+      "view": "compose",
+      "line": 339
+    },
+    "onPriorityClick": {
+      "view": "compose",
+      "line": 340
+    },
+    "syncQuickDate": {
+      "view": "compose",
+      "line": 341
+    },
+    "renderQuickParse": {
+      "view": "compose",
+      "line": 342
+    },
+    "handleAdd": {
+      "view": "compose",
+      "line": 343
+    },
+    "buildTaskRow": {
+      "view": "taskView",
+      "line": 391
+    },
+    "renderTasks": {
+      "view": "taskView",
+      "line": 392
+    },
+    "toggleTask": {
+      "view": "taskView",
+      "line": 393
+    },
+    "updateTask": {
+      "view": "taskView",
+      "line": 394
+    },
+    "deleteTask": {
+      "view": "taskView",
+      "line": 395
+    },
+    "openEditor": {
+      "view": "taskView",
+      "line": 396
+    },
+    "closeEditor": {
+      "view": "taskView",
+      "line": 397
+    },
+    "saveEditor": {
+      "view": "taskView",
+      "line": 398
+    },
+    "deleteFromEditor": {
+      "view": "taskView",
+      "line": 399
+    },
+    "onDetailsKeydown": {
+      "view": "taskView",
+      "line": 400
+    },
+    "shiftMonth": {
+      "view": "calendar",
+      "line": 419
+    },
+    "weekDates": {
+      "view": "calendar",
+      "line": 420
+    },
+    "shiftWeek": {
+      "view": "calendar",
+      "line": 421
+    },
+    "monthCellsMonFirst": {
+      "view": "calendar",
+      "line": 422
+    },
+    "closeDatePopover": {
+      "view": "calendar",
+      "line": 423
+    },
+    "openDatePopover": {
+      "view": "calendar",
+      "line": 424
+    },
+    "createDateTrigger": {
+      "view": "calendar",
+      "line": 425
+    },
+    "renderWidgetCalendar": {
+      "view": "calendar",
+      "line": 431
+    },
+    "onWidgetDayClick": {
+      "view": "calendar",
+      "line": 432
+    },
+    "renderWidgetToday": {
+      "view": "widgetView",
+      "line": 451
+    },
+    "renderWidget": {
+      "view": "widgetView",
+      "line": 452
+    },
+    "applyWidgetStyle": {
+      "view": "widgetView",
+      "line": 453
+    },
+    "toggleExpand": {
+      "view": "widgetView",
+      "line": 454
+    },
+    "fitWidgetHeight": {
+      "view": "widgetView",
+      "line": 460
+    },
+    "openNewTask": {
+      "view": "widgetView",
+      "line": 461
+    },
+    "renderDailySummary": {
+      "view": "dailyView",
+      "line": 488
+    },
+    "renderDaily": {
+      "view": "dailyView",
+      "line": 489
+    },
+    "scheduleDailySave": {
+      "view": "dailyView",
+      "line": 490
+    },
+    "flushDailySave": {
+      "view": "dailyView",
+      "line": 491
+    },
+    "goDaily": {
+      "view": "dailyView",
+      "line": 492
+    },
+    "copyDaily": {
+      "view": "dailyView",
+      "line": 493
+    },
+    "renderDailyNudge": {
+      "view": "dailyView",
+      "line": 494
+    },
+    "saveInlineDaily": {
+      "view": "dailyView",
+      "line": 495
+    },
+    "onDailySaved": {
+      "view": "dailyView",
+      "line": 496
+    },
+    "dismissDailyNudge": {
+      "view": "dailyView",
+      "line": 497
+    },
+    "renderWeekly": {
+      "view": "weeklyView",
+      "line": 508
+    },
+    "scheduleWeeklyPlanSave": {
+      "view": "weeklyView",
+      "line": 509
+    },
+    "flushWeeklyPlan": {
+      "view": "weeklyView",
+      "line": 510
+    },
+    "goWeek": {
+      "view": "weeklyView",
+      "line": 511
+    },
+    "copyWeekly": {
+      "view": "weeklyView",
+      "line": 512
+    },
+    "renderBackupArea": {
+      "view": "backupView",
+      "line": 562
+    },
+    "restoreBackup": {
+      "view": "backupView",
+      "line": 563
+    },
+    "exportBackup": {
+      "view": "backupView",
+      "line": 564
+    },
+    "importBackupFile": {
+      "view": "backupView",
+      "line": 565
+    },
+    "reloadAllData": {
+      "view": "backupView",
+      "line": 566
+    },
+    "applyDataStatus": {
+      "view": "backupView",
+      "line": 567
+    },
+    "refreshUsageSummaryIfOpen": {
+      "view": "usageView",
+      "line": 571
+    },
+    "renderUsageSummary": {
+      "view": "usageView",
+      "line": 572
+    },
+    "renderSettings": {
+      "view": "settingsView",
+      "line": 591
+    },
+    "fmtTime": {
+      "view": "syncView",
+      "line": 609
+    },
+    "syncStatusText": {
+      "view": "syncView",
+      "line": 610
+    },
+    "renderSyncArea": {
+      "view": "syncView",
+      "line": 611
+    },
+    "onManualSync": {
+      "view": "syncView",
+      "line": 612
+    },
+    "applySyncCode": {
+      "view": "syncView",
+      "line": 613
+    },
+    "generateSyncCode": {
+      "view": "syncView",
+      "line": 614
+    },
+    "copySyncCode": {
+      "view": "syncView",
+      "line": 615
+    },
+    "clearSyncCode": {
+      "view": "syncView",
+      "line": 616
+    },
+    "conflictTime": {
+      "view": "syncView",
+      "line": 617
+    },
+    "renderConflictArea": {
+      "view": "syncView",
+      "line": 618
+    },
+    "loadConflicts": {
+      "view": "syncView",
+      "line": 619
+    },
+    "restoreConflict": {
+      "view": "syncView",
+      "line": 620
+    },
+    "ignoreConflict": {
+      "view": "syncView",
+      "line": 621
+    },
+    "clearConflicts": {
+      "view": "syncView",
+      "line": 622
+    },
+    "paletteCommands": {
+      "view": "paletteView",
+      "line": 637
+    },
+    "renderPalette": {
+      "view": "paletteView",
+      "line": 638
+    },
+    "openPalette": {
+      "view": "paletteView",
+      "line": 639
+    },
+    "closePalette": {
+      "view": "paletteView",
+      "line": 640
+    },
+    "runPalette": {
+      "view": "paletteView",
+      "line": 641
+    },
+    "openSettings": {
+      "view": "settingsView",
+      "line": 643
+    },
+    "closeSettings": {
+      "view": "settingsView",
+      "line": 644
+    },
+    "addCategory": {
+      "view": "settingsView",
+      "line": 645
+    },
+    "removeCategory": {
+      "view": "settingsView",
+      "line": 646
+    },
+    "applyHotkey": {
+      "view": "settingsView",
+      "line": 647
+    },
+    "bindEvents": {
+      "view": "appEvents",
+      "line": 651
+    },
+    "subscribeBridge": {
+      "view": "appEvents",
+      "line": 805
+    }
+  }
+}
