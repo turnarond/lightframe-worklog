@@ -223,7 +223,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       if (!changed) return;
       renderHeader();
       taskView.renderTasks();
-      renderWidget();
+      widgetView.renderWidget();
       dailyView.renderDailyNudge();
       if (state.tab === 'daily') dailyView.renderDaily();
     } finally {
@@ -291,7 +291,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     applyTabUI();
     if (name === 'task') {
       taskView.renderTasks();
-      renderWidget();
+      widgetView.renderWidget();
     } else if (name === 'daily') {
       dailyView.renderDaily();
     } else {
@@ -304,13 +304,13 @@ import { applyDayRollover } from './dayRollover.mjs';
   // 手柄快捷入口与托盘/主进程的 open-tab 共用，避免「点了没反应」。
   async function openView(tab) {
     if (tab === 'quickadd') {
-      if (!state.settings.widget.expanded) await toggleExpand();
+      if (!state.settings.widget.expanded) await widgetView.toggleExpand();
       await switchTab('task');
       if (D['qa-title']) D['qa-title'].focus();
       return;
     }
     if (!validTab(tab)) return;
-    if (!state.settings.widget.expanded) await toggleExpand();
+    if (!state.settings.widget.expanded) await widgetView.toggleExpand();
     await switchTab(tab);
   }
 
@@ -330,7 +330,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     markUsage: markUsage,
     refreshUsageSummaryIfOpen: function () { return usageView.refreshUsageSummaryIfOpen(); },
     renderTasks: function () { return taskView.renderTasks(); },
-    renderWidget: renderWidget,
+    renderWidget: function () { return widgetView.renderWidget(); },
     paintQaDateTrigger: function () { if (qaDateTrigger) qaDateTrigger._paint(); },
     document: document
   });
@@ -355,7 +355,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     state.viewDay = dateStr || state.today;
     compose.syncQuickDate();
     taskView.renderTasks();
-    renderWidget();
+    widgetView.renderWidget();
   }
 
   /* ============ 任务列表与详情编辑器（逻辑在 src/taskView.mjs） ============ */
@@ -373,7 +373,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderFilterBar: renderFilterBar,
     renderDailySummary: function () { return dailyView.renderDailySummary(); },
     renderWeekly: function () { return weeklyView.renderWeekly(); },
-    renderWidget: renderWidget,
+    renderWidget: function () { return widgetView.renderWidget(); },
     writeApi: writeApi,
     showToast: showToast,
     markUsage: markUsage,
@@ -393,10 +393,10 @@ import { applyDayRollover } from './dayRollover.mjs';
     mmdd: mmdd,
     document: document,
     window: window,
-    renderWidget: renderWidget,
+    renderWidget: function () { return widgetView.renderWidget(); },
     setViewDay: setViewDay,
     switchTab: switchTab,
-    openNewTask: openNewTask
+    openNewTask: function (dueDate) { return widgetView.openNewTask(dueDate); }
   });
 
   /* ============ 挂件渲染（逻辑在 src/widgetView.mjs） ============ */
@@ -416,17 +416,9 @@ import { applyDayRollover } from './dayRollover.mjs';
     apiCall: apiCall,
     document: document
   });
-  function renderWidgetToday() { return widgetView.renderWidgetToday(); }
-  function renderWidget() { return widgetView.renderWidget(); }
-  function applyWidgetStyle() { return widgetView.applyWidgetStyle(); }
-  async function toggleExpand() { return widgetView.toggleExpand(); }
 
   var teDateTrigger = null;
   var qaDateTrigger = null;
-
-  // 2.5.1：按内容高度自适应窗口（临时放开 body 高度量出真实内容高度）
-  function fitWidgetHeight() { return widgetView.fitWidgetHeight(); }
-  function openNewTask(dueDate) { return widgetView.openNewTask(dueDate); }
 
   /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
 
@@ -446,7 +438,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     getState: function () { return state; },
     D: D,
     daily: daily,
-    fitWidgetHeight: fitWidgetHeight,
+    fitWidgetHeight: widgetView.fitWidgetHeight,
     shouldShowDailyPrompt: shouldShowDailyPrompt,
     bridge: bridge,
     document: document,
@@ -498,11 +490,11 @@ import { applyDayRollover } from './dayRollover.mjs';
     normalizeTasks: normalizeTasks,
     renderHeader: renderHeader,
     renderTasks: taskView.renderTasks,
-    renderWidget: renderWidget,
+    renderWidget: widgetView.renderWidget,
     renderDaily: dailyView.renderDaily,
     renderWeekly: weeklyView.renderWeekly,
     renderSettings: function () { return settingsView.renderSettings(); },
-    applyWidgetStyle: applyWidgetStyle,
+    applyWidgetStyle: widgetView.applyWidgetStyle,
     renderSyncArea: function () { return syncView.renderSyncArea(); },
     backupStatusText: backupStatusText,
     fmtBackupTime: fmtBackupTime,
@@ -557,7 +549,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       switchTab: switchTab,
       setViewDay: setViewDay,
       openSettings: settingsView.openSettings,
-      toggleExpand: toggleExpand,
+      toggleExpand: widgetView.toggleExpand,
       openEditor: taskView.openEditor
     }
   });
@@ -618,7 +610,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     qaDateTrigger = triggers.qa;
     teDateTrigger = triggers.te;
     taskView.renderTasks();
-    renderWidget();
+    widgetView.renderWidget();
     dailyView.renderDaily();
     weeklyView.renderWeekly();
     settingsView.renderSettings();
@@ -626,14 +618,14 @@ import { applyDayRollover } from './dayRollover.mjs';
     applyTabUI();
 
     // 桌面挂件：应用形态（透明/折叠）+ 初次渲染迷你月历与今日任务
-    applyWidgetStyle();
+    widgetView.applyWidgetStyle();
     D['w-panel'].hidden = !state.settings.widget.expanded;
     // 若以展开态启动，月历应已在面板底部，避免被隐藏的挂件主区带走
     if (state.settings.widget.expanded && D['w-cal'] && D['panel-cal-slot']) {
       D['panel-cal-slot'].appendChild(D['w-cal']);
     }
     compose.syncQuickDate();
-    renderWidget();
+    widgetView.renderWidget();
 
     // 让入场动画在首屏渲染后启动。优先用 rAF 保证先绘制初始态；
     // 但后台/隐藏窗口下 rAF 可能被节流，故加 setTimeout 兜底，
@@ -738,7 +730,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     applyDataStatus: backupView.applyDataStatus,
     applyHotkey: settingsView.applyHotkey,
     applySyncCode: syncView.applySyncCode,
-    applyWidgetStyle: applyWidgetStyle,
+    applyWidgetStyle: widgetView.applyWidgetStyle,
     bridge: bridge,
     checkForUpdate: checkForUpdate,
     clearConflicts: syncView.clearConflicts,
@@ -779,7 +771,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderSyncArea: syncView.renderSyncArea,
     renderTasks: taskView.renderTasks,
     renderWeekly: weeklyView.renderWeekly,
-    renderWidget: renderWidget,
+    renderWidget: widgetView.renderWidget,
     restoreBackup: backupView.restoreBackup,
     runPalette: runPalette,
     saveEditor: taskView.saveEditor,
@@ -792,7 +784,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     showToast: showToast,
     state: state,
     switchTab: switchTab,
-    toggleExpand: toggleExpand
+    toggleExpand: widgetView.toggleExpand
   });
 
   document.addEventListener('DOMContentLoaded', function () {
