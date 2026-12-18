@@ -501,7 +501,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderWidget: renderWidget,
     renderDaily: dailyView.renderDaily,
     renderWeekly: weeklyView.renderWeekly,
-    renderSettings: renderSettings,
+    renderSettings: function () { return settingsView.renderSettings(); },
     applyWidgetStyle: applyWidgetStyle,
     renderSyncArea: renderSyncArea,
     backupStatusText: backupStatusText,
@@ -531,7 +531,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     apiCall: apiCall,
     defaultHotkey: DEFAULT_SETTINGS.hotkey
   });
-  function renderSettings() { return settingsView.renderSettings(); }
 
   // ---------- 多设备同步 / 冲突中心（逻辑在 src/syncView.mjs） ----------
   var syncView = createSyncView({
@@ -572,7 +571,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     actions: {
       switchTab: switchTab,
       setViewDay: setViewDay,
-      openSettings: openSettings,
+      openSettings: settingsView.openSettings,
       toggleExpand: toggleExpand,
       openEditor: taskView.openEditor
     }
@@ -582,12 +581,6 @@ import { applyDayRollover } from './dayRollover.mjs';
   function openPalette() { return paletteView.openPalette(); }
   function closePalette() { return paletteView.closePalette(); }
   function runPalette(cmd) { return paletteView.runPalette(cmd); }
-
-  function openSettings() { return settingsView.openSettings(); }
-  function closeSettings() { return settingsView.closeSettings(); }
-  async function addCategory() { return settingsView.addCategory(); }
-  async function removeCategory(name) { return settingsView.removeCategory(name); }
-  async function applyHotkey(rawValue) { return settingsView.applyHotkey(rawValue); }
 
   /* ============ 事件绑定 ============ */
 
@@ -643,7 +636,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderWidget();
     dailyView.renderDaily();
     weeklyView.renderWeekly();
-    renderSettings();
+    settingsView.renderSettings();
     setupMarkdownFields();
     applyTabUI();
 
@@ -755,10 +748,10 @@ import { applyDayRollover } from './dayRollover.mjs';
     D: D,
     RP: RP,
     TM: TM,
-    addCategory: addCategory,
+    addCategory: settingsView.addCategory,
     apiCall: apiCall,
     applyDataStatus: backupView.applyDataStatus,
-    applyHotkey: applyHotkey,
+    applyHotkey: settingsView.applyHotkey,
     applySyncCode: applySyncCode,
     applyWidgetStyle: applyWidgetStyle,
     bridge: bridge,
@@ -767,7 +760,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     clearSyncCode: clearSyncCode,
     closeEditor: taskView.closeEditor,
     closePalette: closePalette,
-    closeSettings: closeSettings,
+    closeSettings: settingsView.closeSettings,
     conflictThrottle: conflictThrottle,
     copyDaily: dailyView.copyDaily,
     copySyncCode: copySyncCode,
@@ -788,7 +781,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     onManualSync: onManualSync,
     onPriorityClick: compose.onPriorityClick,
     openPalette: openPalette,
-    openSettings: openSettings,
+    openSettings: settingsView.openSettings,
     openView: openView,
     patchSettings: patchSettings,
     persistSettings: persistSettings,
@@ -797,7 +790,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderHeader: renderHeader,
     renderPalette: renderPalette,
     renderQuickParse: compose.renderQuickParse,
-    renderSettings: renderSettings,
+    renderSettings: settingsView.renderSettings,
     renderSyncArea: renderSyncArea,
     renderTasks: taskView.renderTasks,
     renderWeekly: weeklyView.renderWeekly,
