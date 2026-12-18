@@ -30,6 +30,7 @@ import { applyDayRollover } from './dayRollover.mjs';
 import { createDomUtils } from './domUtils.mjs';
 import { createMarkdownFields } from './markdownFields.mjs';
 import { createSessionData } from './sessionData.mjs';
+import { createSettingsPersistence } from './settingsPersistence.mjs';
 
 (function () {
   'use strict';
@@ -176,14 +177,12 @@ import { createSessionData } from './sessionData.mjs';
     return mergeSettingsRaw(raw, DEFAULT_SETTINGS);
   }
 
-  async function persistSettings() {
-    return writeApi('saveSettings', state.settings);
-  }
+  /* ============ 设置持久化（逻辑在 src/settingsPersistence.mjs） ============ */
 
-  async function patchSettings(partial) {
-    state.settings = Object.assign({}, state.settings, partial);
-    await persistSettings();
-  }
+  var settingsPersistence = createSettingsPersistence({
+    getState: function () { return state; },
+    writeApi: writeApi
+  });
 
   /* ============ 渲染 · 顶栏与 Tab ============ */
 
@@ -252,7 +251,7 @@ import { createSessionData } from './sessionData.mjs';
     var next = !state.settings.alwaysOnTop;
     state.settings.alwaysOnTop = next;
     await apiCall('setAlwaysOnTop', null, next);
-    await persistSettings();
+    await settingsPersistence.persistSettings();
     renderPinButton();
     showToast(next ? '窗口已置顶' : '已取消置顶');
   }
@@ -311,7 +310,7 @@ import { createSessionData } from './sessionData.mjs';
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
   var weekly = createWeekly({
     getState: () => state, getD: () => D, RP: RP, TM: TM,
-    el: domUtils.el, clear: domUtils.clear, mmdd: mmdd, persistSettings: persistSettings,
+    el: domUtils.el, clear: domUtils.clear, mmdd: mmdd, persistSettings: settingsPersistence.persistSettings,
     copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
     document: document
   });
@@ -337,7 +336,7 @@ import { createSessionData } from './sessionData.mjs';
     apiCall: apiCall,
     bridge: bridge,
     copyText: copyText,
-    persistSettings: persistSettings,
+    persistSettings: settingsPersistence.persistSettings,
     showToast: showToast,
     document: document,
     window: window,
@@ -411,7 +410,7 @@ import { createSessionData } from './sessionData.mjs';
     appendPathsToDetails: appendPathsToDetails,
     showToast: showToast,
     writeApi: writeApi,
-    persistSettings: persistSettings,
+    persistSettings: settingsPersistence.persistSettings,
     categoryFallback: categoryFallback,
     markUsage: markUsage,
     refreshUsageSummaryIfOpen: usageView.refreshUsageSummaryIfOpen,
@@ -432,7 +431,7 @@ import { createSessionData } from './sessionData.mjs';
     renderUsageSummary: usageView.renderUsageSummary,
     loadConflicts: syncView.loadConflicts,
     renderCategorySelect: compose.renderCategorySelect,
-    persistSettings: persistSettings,
+    persistSettings: settingsPersistence.persistSettings,
     showToast: showToast,
     apiCall: apiCall,
     defaultHotkey: DEFAULT_SETTINGS.hotkey
@@ -667,8 +666,8 @@ import { createSessionData } from './sessionData.mjs';
     openPalette: paletteView.openPalette,
     openSettings: settingsView.openSettings,
     openView: openView,
-    patchSettings: patchSettings,
-    persistSettings: persistSettings,
+    patchSettings: settingsPersistence.patchSettings,
+    persistSettings: settingsPersistence.persistSettings,
     renderBackupArea: backupView.renderBackupArea,
     renderDaily: dailyView.renderDaily,
     renderHeader: renderHeader,
