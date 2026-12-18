@@ -218,14 +218,14 @@ import { applyDayRollover } from './dayRollover.mjs';
       var changed = await applyDayRollover({
         today: TM.todayString(),
         state: state,
-        flushDailySave: flushDailySave
+        flushDailySave: dailyView.flushDailySave
       });
       if (!changed) return;
       renderHeader();
       taskView.renderTasks();
       renderWidget();
-      renderDailyNudge();
-      if (state.tab === 'daily') renderDaily();
+      dailyView.renderDailyNudge();
+      if (state.tab === 'daily') dailyView.renderDaily();
     } finally {
       dayRolloverBusy = false;
     }
@@ -245,7 +245,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     }
     if (text !== lastClockMinute) {
       lastClockMinute = text;
-      renderDailyNudge();
+      dailyView.renderDailyNudge();
     }
   }
 
@@ -285,7 +285,7 @@ import { applyDayRollover } from './dayRollover.mjs';
   async function switchTab(name) {
     if (!validTab(name)) return;
     // 切走之前先把待保存的输入落盘，避免丢字
-    await flushDailySave();
+    await dailyView.flushDailySave();
     await weeklyView.flushWeeklyPlan();
     state.tab = name;
     applyTabUI();
@@ -293,7 +293,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       taskView.renderTasks();
       renderWidget();
     } else if (name === 'daily') {
-      renderDaily();
+      dailyView.renderDaily();
     } else {
       weeklyView.renderWeekly();
     }
@@ -371,7 +371,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     paintTeDateTrigger: function () { if (teDateTrigger) teDateTrigger._paint(); },
     renderHeader: renderHeader,
     renderFilterBar: renderFilterBar,
-    renderDailySummary: renderDailySummary,
+    renderDailySummary: function () { return dailyView.renderDailySummary(); },
     renderWeekly: function () { return weeklyView.renderWeekly(); },
     renderWidget: renderWidget,
     writeApi: writeApi,
@@ -410,7 +410,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     weekdayOf: weekdayOf,
     openEditor: taskView.openEditor,
     renderWidgetCalendar: calendar.renderWidgetCalendar,
-    renderDailyNudge: renderDailyNudge,
+    renderDailyNudge: function () { return dailyView.renderDailyNudge(); },
     syncQuickDate: compose.syncQuickDate,
     bridge: bridge,
     apiCall: apiCall,
@@ -439,7 +439,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
     dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
     showToast: showToast, document: document,
-    markUsage: markUsage, onSaved: onDailySaved
+    markUsage: markUsage, onSaved: function () { return dailyView.onDailySaved(); }
   });
   /* ============ 日报与日终条（逻辑在 src/dailyView.mjs） ============ */
   var dailyView = createDailyView({
@@ -452,17 +452,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     document: document,
     now: function () { return new Date(); }
   });
-
-  function renderDailySummary() { return dailyView.renderDailySummary(); }
-  function renderDaily() { return dailyView.renderDaily(); }
-  function scheduleDailySave() { return dailyView.scheduleDailySave(); }
-  function flushDailySave() { return dailyView.flushDailySave(); }
-  function goDaily(dateStr) { return dailyView.goDaily(dateStr); }
-  function copyDaily() { return dailyView.copyDaily(); }
-  function renderDailyNudge() { return dailyView.renderDailyNudge(); }
-  async function saveInlineDaily() { return dailyView.saveInlineDaily(); }
-  function onDailySaved() { return dailyView.onDailySaved(); }
-  function dismissDailyNudge() { return dailyView.dismissDailyNudge(); }
 
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
 
@@ -510,7 +499,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderHeader: renderHeader,
     renderTasks: taskView.renderTasks,
     renderWidget: renderWidget,
-    renderDaily: renderDaily,
+    renderDaily: dailyView.renderDaily,
     renderWeekly: weeklyView.renderWeekly,
     renderSettings: renderSettings,
     applyWidgetStyle: applyWidgetStyle,
@@ -659,7 +648,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     teDateTrigger = triggers.te;
     taskView.renderTasks();
     renderWidget();
-    renderDaily();
+    dailyView.renderDaily();
     weeklyView.renderWeekly();
     renderSettings();
     setupMarkdownFields();
@@ -787,15 +776,15 @@ import { applyDayRollover } from './dayRollover.mjs';
     closePalette: closePalette,
     closeSettings: closeSettings,
     conflictThrottle: conflictThrottle,
-    copyDaily: copyDaily,
+    copyDaily: dailyView.copyDaily,
     copySyncCode: copySyncCode,
     copyWeekly: weeklyView.copyWeekly,
     deleteFromEditor: taskView.deleteFromEditor,
-    dismissDailyNudge: dismissDailyNudge,
-    flushDailySave: flushDailySave,
+    dismissDailyNudge: dailyView.dismissDailyNudge,
+    flushDailySave: dailyView.flushDailySave,
     flushWeeklyPlan: weeklyView.flushWeeklyPlan,
     generateSyncCode: generateSyncCode,
-    goDaily: goDaily,
+    goDaily: dailyView.goDaily,
     goWeek: weeklyView.goWeek,
     handleAdd: compose.handleAdd,
     importBackupFile: importBackupFile,
@@ -811,7 +800,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     patchSettings: patchSettings,
     persistSettings: persistSettings,
     renderBackupArea: renderBackupArea,
-    renderDaily: renderDaily,
+    renderDaily: dailyView.renderDaily,
     renderHeader: renderHeader,
     renderPalette: renderPalette,
     renderQuickParse: compose.renderQuickParse,
@@ -823,8 +812,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     restoreBackup: restoreBackup,
     runPalette: runPalette,
     saveEditor: taskView.saveEditor,
-    saveInlineDaily: saveInlineDaily,
-    scheduleDailySave: scheduleDailySave,
+    saveInlineDaily: dailyView.saveInlineDaily,
+    scheduleDailySave: dailyView.scheduleDailySave,
     scheduleWeeklyPlanSave: weeklyView.scheduleWeeklyPlanSave,
     setViewDay: setViewDay,
     shiftMonth: calendar.shiftMonth,
