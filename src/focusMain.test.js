@@ -59,3 +59,32 @@ test('summary 汇总今日与本周专注时长', async () => {
   assert.equal(s.todayMs, 1500000);
   assert.equal(s.weekMs, 3000000);
 });
+
+test('会话落盘失败：记录错误且计时状态不受影响', async () => {
+  let now = 0;
+  const errors = [];
+  const originalError = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    const focus = createFocus({
+      getSettings: () => ({ focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4 } }),
+      focusStore: { append: async () => { throw new Error('disk full'); }, load: async () => ({ sessions: [] }) },
+      notify: () => {},
+      broadcast: () => {},
+      now: () => now,
+      timers: { setInterval: () => 1, clearInterval: () => {} }
+    });
+    focus.start({ taskId: 't1' });
+    now += 25 * 60000;
+    focus.tick();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(errors.length, 1, '落盘失败必须记录错误');
+    assert.ok(String(errors[0][0]).includes('专注会话保存失败'));
+    assert.equal(errors[0][1].message, 'disk full');
+    const snap = focus.snapshot();
+    assert.equal(snap.pausedPhase, 'shortBreak');
+    assert.equal(snap.phase, 'paused');
+  } finally {
+    console.error = originalError;
+  }
+});

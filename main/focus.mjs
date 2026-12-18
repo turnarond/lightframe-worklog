@@ -37,7 +37,9 @@ export function createFocus(deps) {
       focusStore.append({
         id: newSessionId(endedAt), taskId: ev.taskId, taskTitle,
         startedAt: endedAt - ev.durationMs, endedAt, durationMs: ev.durationMs
-      }).catch(function () {});
+      }).catch(function (err) {
+        console.error('[光影] 专注会话保存失败', err);
+      });
       broadcast('focus:completed', { taskId: ev.taskId, taskTitle, durationMs: ev.durationMs, endedAt });
       if (notify) notify('专注完成', '休息一下吧');
     } else if (notify) {
@@ -68,7 +70,6 @@ export function createFocus(deps) {
   function stop() { engine.stop(); stopTicking(); broadcast('focus:state', snapshot()); return snapshot(); }
 
   async function summary() {
-    const settings = getSettings() || {};
     const data = await focusStore.load();
     const nowMs = clock();
     const dayStart = new Date(nowMs); dayStart.setHours(0, 0, 0, 0);
