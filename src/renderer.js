@@ -553,12 +553,6 @@ import { applyDayRollover } from './dayRollover.mjs';
       openEditor: taskView.openEditor
     }
   });
-  function paletteCommands() { return paletteView.paletteCommands(); }
-  function renderPalette() { return paletteView.renderPalette(); }
-  function openPalette() { return paletteView.openPalette(); }
-  function closePalette() { return paletteView.closePalette(); }
-  function runPalette(cmd) { return paletteView.runPalette(cmd); }
-
   /* ============ 事件绑定 ============ */
 
   function bindEvents() { return appEvents.bindEvents(); }
@@ -736,7 +730,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     clearConflicts: syncView.clearConflicts,
     clearSyncCode: syncView.clearSyncCode,
     closeEditor: taskView.closeEditor,
-    closePalette: closePalette,
+    closePalette: paletteView.closePalette,
     closeSettings: settingsView.closeSettings,
     conflictThrottle: conflictThrottle,
     copyDaily: dailyView.copyDaily,
@@ -757,7 +751,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     onDetailsKeydown: taskView.onDetailsKeydown,
     onManualSync: syncView.onManualSync,
     onPriorityClick: compose.onPriorityClick,
-    openPalette: openPalette,
+    openPalette: paletteView.openPalette,
     openSettings: settingsView.openSettings,
     openView: openView,
     patchSettings: patchSettings,
@@ -765,7 +759,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderBackupArea: backupView.renderBackupArea,
     renderDaily: dailyView.renderDaily,
     renderHeader: renderHeader,
-    renderPalette: renderPalette,
+    renderPalette: paletteView.renderPalette,
     renderQuickParse: compose.renderQuickParse,
     renderSettings: settingsView.renderSettings,
     renderSyncArea: syncView.renderSyncArea,
@@ -773,7 +767,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     renderWeekly: weeklyView.renderWeekly,
     renderWidget: widgetView.renderWidget,
     restoreBackup: backupView.restoreBackup,
-    runPalette: runPalette,
+    runPalette: paletteView.runPalette,
     saveEditor: taskView.saveEditor,
     saveInlineDaily: dailyView.saveInlineDaily,
     scheduleDailySave: dailyView.scheduleDailySave,
