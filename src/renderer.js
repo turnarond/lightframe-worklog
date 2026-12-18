@@ -32,6 +32,7 @@ import { createMarkdownFields } from './markdownFields.mjs';
 import { createSessionData } from './sessionData.mjs';
 import { createSettingsPersistence } from './settingsPersistence.mjs';
 import { createClock } from './clock.mjs';
+import { createNavigation } from './navigation.mjs';
 
 (function () {
   'use strict';
@@ -221,37 +222,11 @@ import { createClock } from './clock.mjs';
     });
   }
 
-  async function switchTab(name) {
-    if (!validTab(name)) return;
-    // 切走之前先把待保存的输入落盘，避免丢字
-    await dailyView.flushDailySave();
-    await weeklyView.flushWeeklyPlan();
-    state.tab = name;
-    applyTabUI();
-    if (name === 'task') {
-      taskView.renderTasks();
-      widgetView.renderWidget();
-    } else if (name === 'daily') {
-      dailyView.renderDaily();
-    } else {
-      weeklyView.renderWeekly();
-    }
-    D['app-main'].scrollTop = 0;
-  }
+  /* ============ 导航（实现见 src/navigation.mjs；保留同名薄函数，按提案不新增 lambda） ============ */
 
-  // 从收起态一步进入某个视图：先展开面板，再切 Tab。
-  // 手柄快捷入口与托盘/主进程的 open-tab 共用，避免「点了没反应」。
-  async function openView(tab) {
-    if (tab === 'quickadd') {
-      if (!state.settings.widget.expanded) await widgetView.toggleExpand();
-      await switchTab('task');
-      if (D['qa-title']) D['qa-title'].focus();
-      return;
-    }
-    if (!validTab(tab)) return;
-    if (!state.settings.widget.expanded) await widgetView.toggleExpand();
-    await switchTab(tab);
-  }
+  function switchTab(name) { return navigation.switchTab(name); }
+  function openView(tab) { return navigation.openView(tab); }
+  function setViewDay(dateStr) { return navigation.setViewDay(dateStr); }
 
   /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
   var daily = createDaily({
@@ -442,15 +417,6 @@ import { createClock } from './clock.mjs';
     D['filter-text'].textContent = '筛选：' + TM.formatDateCN(state.viewDay);
   }
 
-  // 单一日期状态：viewDay 同时驱动挂件今日列表、日历选中态与任务 Tab 筛选。
-  // 回到今天即清除筛选，不再有第二份日期状态。
-  function setViewDay(dateStr) {
-    state.viewDay = dateStr || state.today;
-    compose.syncQuickDate();
-    taskView.renderTasks();
-    widgetView.renderWidget();
-  }
-
   var teDateTrigger = null;
   var qaDateTrigger = null;
 
@@ -482,6 +448,19 @@ import { createClock } from './clock.mjs';
   }
 
   /* ============ 事件绑定 ============ */
+
+  /* ============ 导航实例（逻辑在 src/navigation.mjs） ============ */
+
+  var navigation = createNavigation({
+    getState: function () { return state; },
+    D: D,
+    applyTabUI: applyTabUI,
+    dailyView: dailyView,
+    weeklyView: weeklyView,
+    taskView: taskView,
+    widgetView: widgetView,
+    compose: compose
+  });
 
   /* ============ 时钟（逻辑在 src/clock.mjs） ============ */
 
