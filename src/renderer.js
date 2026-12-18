@@ -27,6 +27,9 @@ import { appendPathsToDetails } from './captureInput.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
 import { shouldShowDailyPrompt } from './engagement.mjs';
 import { applyDayRollover } from './dayRollover.mjs';
+import { createDomUtils } from './domUtils.mjs';
+import { createMarkdownFields } from './markdownFields.mjs';
+import { createSessionData } from './sessionData.mjs';
 
 (function () {
   'use strict';
@@ -119,39 +122,22 @@ import { applyDayRollover } from './dayRollover.mjs';
   var tabs = [];
   var sections = {};
 
-  /* ============ 小工具 ============ */
+  /* ============ 小工具（逻辑在 src/domUtils.mjs） ============ */
 
-  function $(id) { return document.getElementById(id); }
+  var domUtils = createDomUtils({
+    getState: function () { return state; },
+    document: document
+  });
 
-  function el(tag, attrs, children) {
-    var node = document.createElement(tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(function (key) {
-        var value = attrs[key];
-        if (value === null || value === undefined) return;
-        if (key === 'class') node.className = value;
-        else if (key === 'text') node.textContent = value;
-        else if (key === 'value') node.value = value;
-        else node.setAttribute(key, value);
-      });
-    }
-    (children || []).forEach(function (child) {
-      if (child === null || child === undefined) return;
-      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
-    });
-    return node;
-  }
+  /* ============ 会话数据（逻辑在 src/sessionData.mjs） ============ */
 
-  function clear(node) {
-    while (node.firstChild) node.removeChild(node.firstChild);
-  }
-
-  function findIndex(id) {
-    for (var i = 0; i < state.tasks.length; i++) {
-      if (state.tasks[i].id === id) return i;
-    }
-    return -1;
-  }
+  var sessionData = createSessionData({
+    getState: function () { return state; },
+    TM: TM,
+    RP: RP,
+    apiCall: apiCall,
+    mergeSettings: mergeSettings
+  });
 
   /* ============ 提示（逻辑在 src/toast.mjs） ============ */
 
@@ -316,7 +302,7 @@ import { applyDayRollover } from './dayRollover.mjs';
 
   /* ============ 渲染 · 日报（逻辑在 src/daily.mjs） ============ */
   var daily = createDaily({
-    getState: () => state, getD: () => D, RP: RP, el: el, clear: clear,
+    getState: () => state, getD: () => D, RP: RP, el: domUtils.el, clear: domUtils.clear,
     dateLongCN: dateLongCN, writeApi: writeApi, copyText: copyText,
     showToast: showToast, document: document,
     markUsage: markUsage, onSaved: function () { return dailyView.onDailySaved(); }
@@ -325,7 +311,7 @@ import { applyDayRollover } from './dayRollover.mjs';
   /* ============ 渲染 · 周报（逻辑在 src/weekly.mjs） ============ */
   var weekly = createWeekly({
     getState: () => state, getD: () => D, RP: RP, TM: TM,
-    el: el, clear: clear, mmdd: mmdd, persistSettings: persistSettings,
+    el: domUtils.el, clear: domUtils.clear, mmdd: mmdd, persistSettings: persistSettings,
     copyText: copyText, showToast: showToast, setSaveHint: setSaveHint,
     document: document
   });
@@ -363,9 +349,9 @@ import { applyDayRollover } from './dayRollover.mjs';
     getState: function () { return state; },
     D: D,
     TM: TM,
-    el: el,
-    clear: clear,
-    findIndex: findIndex,
+    el: domUtils.el,
+    clear: domUtils.clear,
+    findIndex: domUtils.findIndex,
     GROUP_DEFS: GROUP_DEFS,
     createDateTrigger: function (getVal, setVal, opts) { return calendar.createDateTrigger(getVal, setVal, opts); },
     paintTeDateTrigger: function () { if (teDateTrigger) teDateTrigger._paint(); },
@@ -386,8 +372,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     getState: function () { return state; },
     D: D,
     TM: TM,
-    el: el,
-    clear: clear,
+    el: domUtils.el,
+    clear: domUtils.clear,
     pad2: pad2,
     mmdd: mmdd,
     document: document,
@@ -401,8 +387,8 @@ import { applyDayRollover } from './dayRollover.mjs';
   var widgetView = createWidgetView({
     getState: function () { return state; },
     D: D,
-    el: el,
-    clear: clear,
+    el: domUtils.el,
+    clear: domUtils.clear,
     TM: TM,
     mmdd: mmdd,
     weekdayOf: weekdayOf,
@@ -419,8 +405,8 @@ import { applyDayRollover } from './dayRollover.mjs';
     getState: function () { return state; },
     D: D,
     TM: TM,
-    el: el,
-    clear: clear,
+    el: domUtils.el,
+    clear: domUtils.clear,
     parseQuickInput: parseQuickInput,
     appendPathsToDetails: appendPathsToDetails,
     showToast: showToast,
@@ -438,8 +424,8 @@ import { applyDayRollover } from './dayRollover.mjs';
   var settingsView = createSettingsView({
     getState: function () { return state; },
     D: D,
-    el: el,
-    clear: clear,
+    el: domUtils.el,
+    clear: domUtils.clear,
     renderVersion: renderVersion,
     renderSyncArea: syncView.renderSyncArea,
     renderBackupArea: function () { return backupView.renderBackupArea(); },
@@ -455,13 +441,13 @@ import { applyDayRollover } from './dayRollover.mjs';
   var backupView = createBackupView({
     getState: function () { return state; },
     D: D,
-    el: el,
-    clear: clear,
+    el: domUtils.el,
+    clear: domUtils.clear,
     apiCall: apiCall,
     window: window,
     showToast: showToast,
     mergeSettings: mergeSettings,
-    normalizeTasks: normalizeTasks,
+    normalizeTasks: sessionData.normalizeTasks,
     renderHeader: renderHeader,
     renderTasks: taskView.renderTasks,
     renderWidget: widgetView.renderWidget,
@@ -544,41 +530,18 @@ import { applyDayRollover } from './dayRollover.mjs';
 
   /* ============ 事件绑定 ============ */
 
-  function setupMdField(textareaId) {
-    var ta = D[textareaId];
-    if (!ta) return;
-    var preview = document.getElementById(textareaId + '-md');
-    var btn = document.querySelector('.md-toggle[data-target="' + textareaId + '"]');
-    if (!preview || !btn) return;
+  /* ============ Markdown 字段（逻辑在 src/markdownFields.mjs） ============ */
 
-    function toEdit() {
-      ta.hidden = false; preview.hidden = true; btn.textContent = '预览';
-    }
-    function toPreview() {
-      var src = ta.value;
-      if (!src.trim()) {
-        preview.innerHTML = '<p class="md-empty">（空）</p>';
-      } else {
-        var html = window.api.renderMarkdown(src);
-        preview.innerHTML = (html && html.trim()) ? html : '<p class="md-empty">（空）</p>';
-      }
-      ta.hidden = true; preview.hidden = false; btn.textContent = '编辑';
-    }
-
-    toEdit();                                 // 默认编辑态
-    btn.addEventListener('click', function () {
-      if (ta.hidden) toEdit(); else toPreview();
-    });
-    ta._resetMd = toEdit;                     // 打开任务详情时复位为编辑态
-  }
-  function setupMarkdownFields() {
-    ['te-details', 'daily-progress', 'daily-issues', 'daily-plan', 'weekly-plan'].forEach(setupMdField);
-  }
+  var markdownFields = createMarkdownFields({
+    getD: function () { return D; },
+    document: document,
+    renderMarkdown: function (src) { return window.api.renderMarkdown(src); }
+  });
 
   async function init() {
     cacheDom();
-    initDates();
-    await loadAll();
+    sessionData.initDates();
+    await sessionData.loadAll();
 
     appEvents.bindEvents();
     appEvents.subscribeBridge();
@@ -596,7 +559,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     dailyView.renderDaily();
     weeklyView.renderWeekly();
     settingsView.renderSettings();
-    setupMarkdownFields();
+    markdownFields.setupMarkdownFields();
     applyTabUI();
 
     // 桌面挂件：应用形态（透明/折叠）+ 初次渲染迷你月历与今日任务
@@ -651,7 +614,7 @@ import { applyDayRollover } from './dayRollover.mjs';
       'backup-open', 'backup-list', 'backup-file',
       'data-error', 'data-error-text', 'data-error-restore', 'data-error-export'
     ].forEach(function (id) {
-      D[id] = $(id);
+      D[id] = domUtils.$(id);
     });
 
     tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
@@ -662,42 +625,6 @@ import { applyDayRollover } from './dayRollover.mjs';
     };
     D.tabs = document.querySelector('.tabs');
   }
-
-  function initDates() {
-    state.today = TM.todayString();
-    var parts = state.today.split('-');
-    state.calYear = Number(parts[0]);
-    state.calMonth = Number(parts[1]);
-    state.viewDay = state.today;
-    state.weekAnchor = state.today;
-    state.dailyDate = state.today;
-    state.weekStart = RP.weekStartOf(state.today);
-  }
-
-  function normalizeTasks(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw.map(TM.normalizeTask).filter(Boolean);
-  }
-
-  async function loadAll() {
-    var results = await Promise.all([
-      apiCall('loadSettings', null),
-      apiCall('loadTasks', null),
-      apiCall('loadLogs', null)
-    ]);
-
-    state.settings = mergeSettings(results[0]);
-    state.tasks = normalizeTasks(results[1]);
-    state.logs = results[2] && typeof results[2] === 'object' && !Array.isArray(results[2])
-      ? results[2]
-      : {};
-
-    // 分类兜底：lastCategory 必须落在枚举内
-    if (state.settings.categories.indexOf(state.settings.lastCategory) < 0) {
-      state.settings.lastCategory = state.settings.categories[0];
-    }
-  }
-
 
   /* ============ v2.7 Markdown 渲染（预览切换） ============ */
   var appEvents = createAppEvents({
@@ -733,7 +660,7 @@ import { applyDayRollover } from './dayRollover.mjs';
     importBackupFile: backupView.importBackupFile,
     loadConflicts: syncView.loadConflicts,
     mergeSettings: mergeSettings,
-    normalizeTasks: normalizeTasks,
+    normalizeTasks: sessionData.normalizeTasks,
     onDetailsKeydown: taskView.onDetailsKeydown,
     onManualSync: syncView.onManualSync,
     onPriorityClick: compose.onPriorityClick,
