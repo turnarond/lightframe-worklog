@@ -6,6 +6,16 @@
 
 （暂无）
 
+## [2.21.0] - 2026-12-18 · renderer 拆分收尾
+
+### Changed
+- `src/renderer.js` 881 → 596 行：删除 81 个同名包装，按提案 §3 重排工厂创建顺序并收敛 late-bound lambda；迁出 `domUtils` / `markdownFields` / `sessionData` / `settingsPersistence` / `clock` / `navigation` / `appInit`。
+- 新增 `src/domUtils.test.js`：`cacheDom` 就地填充 `D` 的身份契约测试。
+- `.file-size-baseline.json` 收紧 `src/renderer.js` 到 596 行。
+
+### 说明
+- 纯内部重构：不改变用户可见行为、数据格式与同步协议。
+
 ## [2.20.0] - 2026-12-14 · 晨间提醒
 
 ### Added
