@@ -126,6 +126,33 @@ test('设置 store: 保存后可原样读回', async () => {
   assert.equal(loaded.hotkey, 'Alt+Space');
 });
 
+test('并发写同一文件：写入串行化，全部成功且最终内容为最后一次写入', async () => {
+  const file = path.join(tmpDir(), 'settings.json');
+  const store = S.createSettingsStore(file);
+  const fsp = fs.promises;
+  const origWriteFile = fsp.writeFile;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  fsp.writeFile = async function (target, ...rest) {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try { return await origWriteFile.call(this, target, ...rest); }
+    finally { inFlight--; }
+  };
+  try {
+    const writes = [];
+    for (let i = 0; i < 8; i++) {
+      writes.push(store.save(Object.assign({}, S.DEFAULT_SETTINGS, { lastCategory: 'c' + i })));
+    }
+    await Promise.all(writes);
+  } finally {
+    fsp.writeFile = origWriteFile;
+  }
+  assert.equal(maxInFlight, 1, '同一文件的写入必须串行，不得重叠');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).lastCategory, 'c7');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((n) => n.endsWith('.tmp')), []);
+});
+
 // ---------- 容错 ----------
 
 test('损坏 JSON → 各自安全默认，不抛错', async () => {

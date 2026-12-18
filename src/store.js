@@ -118,13 +118,36 @@ function withHook(options) {
   return fn ? () => fn() : async () => {};
 }
 
-/** 递归建目录后原子写入：先写临时文件，再 rename 覆盖，避免写一半崩溃/断电导致文件损坏 */
+/** 递归建目录后原子写入：先写临时文件，再 rename 覆盖，避免写一半崩溃/断电导致文件损坏。
+ *  同一路径的写入串行化：并发 save 若共享同一临时文件，会互相 rename 覆盖（ENOENT/EPERM）。
+ *  临时文件名带 pid 与序号，进程内/同机多实例都不再共用。 */
+const writeQueues = new Map();
+let tmpSeq = 0;
+
+function enqueueWrite(filePath, job) {
+  const prev = writeQueues.get(filePath) || Promise.resolve();
+  const next = prev.then(job, job);
+  writeQueues.set(filePath, next);
+  const cleanup = function () {
+    if (writeQueues.get(filePath) === next) writeQueues.delete(filePath);
+  };
+  next.then(cleanup, cleanup);
+  return next;
+}
+
 async function writeJson(filePath, data) {
-  const dir = path.dirname(filePath);
-  await fsp.mkdir(dir, { recursive: true });
-  const tmpPath = filePath + '.tmp';
-  await fsp.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-  await fsp.rename(tmpPath, filePath);
+  return enqueueWrite(filePath, async function () {
+    const dir = path.dirname(filePath);
+    await fsp.mkdir(dir, { recursive: true });
+    const tmpPath = filePath + '.' + process.pid + '.' + (++tmpSeq) + '.tmp';
+    await fsp.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    try {
+      await fsp.rename(tmpPath, filePath);
+    } catch (err) {
+      await fsp.unlink(tmpPath).catch(function () {});
+      throw err;
+    }
+  });
 }
 
 function createTaskStore(filePath, options) {
