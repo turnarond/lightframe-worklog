@@ -153,6 +153,43 @@ test('并发写同一文件：写入串行化，全部成功且最终内容为�
   assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((n) => n.endsWith('.tmp')), []);
 });
 
+test('并发写：前一个写失败不阻塞后续写', async () => {
+  const file = path.join(tmpDir(), 'settings.json');
+  const store = S.createSettingsStore(file);
+  const fsp = fs.promises;
+  const origWriteFile = fsp.writeFile;
+  let calls = 0;
+  fsp.writeFile = async function (target, ...rest) {
+    calls++;
+    if (calls === 1) throw new Error('模拟写盘失败');
+    return origWriteFile.call(this, target, ...rest);
+  };
+  try {
+    const first = store.save(Object.assign({}, S.DEFAULT_SETTINGS, { lastCategory: 'bad' }));
+    const second = store.save(Object.assign({}, S.DEFAULT_SETTINGS, { lastCategory: 'good' }));
+    await assert.rejects(first, /模拟写盘失败/);
+    await second;
+  } finally {
+    fsp.writeFile = origWriteFile;
+  }
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).lastCategory, 'good');
+});
+
+test('rename 失败时清理临时文件并如实抛错', async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'settings.json');
+  const store = S.createSettingsStore(file);
+  const fsp = fs.promises;
+  const origRename = fsp.rename;
+  fsp.rename = async function () { throw new Error('模拟 rename 失败'); };
+  try {
+    await assert.rejects(store.save(S.DEFAULT_SETTINGS), /模拟 rename 失败/);
+  } finally {
+    fsp.rename = origRename;
+  }
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), []);
+});
+
 // ---------- 容错 ----------
 
 test('损坏 JSON → 各自安全默认，不抛错', async () => {

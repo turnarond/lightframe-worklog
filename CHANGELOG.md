@@ -13,6 +13,9 @@
 - 新增 `src/domUtils.test.js`：`cacheDom` 就地填充 `D` 的身份契约测试。
 - `.file-size-baseline.json` 收紧 `src/renderer.js` 到 596 行。
 
+### Fixed
+- 并发保存设置时偶发 `EPERM/ENOENT`：同路径写盘串行化、临时文件名唯一化，失败时清理残留临时文件。
+
 ### 说明
 - 纯内部重构：不改变用户可见行为、数据格式与同步协议。
 
