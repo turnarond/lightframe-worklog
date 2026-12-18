@@ -29,7 +29,8 @@ const DEFAULT_SETTINGS = {
     expanded: false,
     rect: null,
     scale: 1
-  }
+  },
+  focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true }
 };
 
 const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture'];

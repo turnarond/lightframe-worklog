@@ -562,3 +562,14 @@ test('专注 store: append 拒绝缺 id 或 endedAt≤0，且队列不中断', a
   await store.append({ id: 'ok', endedAt: Date.now() });
   assert.deepEqual((await store.load()).sessions.map((s) => s.id), ['ok'], '失败后队列仍可用');
 });
+
+test('DEFAULT_SETTINGS 包含专注配置（旧设置文件自动补齐）', async () => {
+  assert.deepEqual(S.DEFAULT_SETTINGS.focus, {
+    workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true
+  });
+  const file = path.join(tmpDir(), 'settings.json');
+  writeRaw(file, JSON.stringify({ hotkey: 'Alt+Space' }));
+  const loaded = await S.createSettingsStore(file).load();
+  assert.deepEqual(loaded.focus, S.DEFAULT_SETTINGS.focus);
+  assert.equal(loaded.hotkey, 'Alt+Space');
+});
