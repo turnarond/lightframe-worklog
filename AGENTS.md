@@ -15,7 +15,7 @@
 ## 二、架构与入口
 
 - `main.js`：Electron 主进程入口（CommonJS）；窗口、托盘、提醒与 IPC handler 已拆入 `main/*.mjs`（ESM 工厂，依赖注入、可单测）。
-- `preload.js`：唯一 context bridge；`src/renderer.js`：渲染层入口；两个窗口页面为 `index.html`（主挂件）与 `quick-add.html`（速记小窗）。
+- `preload.js`：唯一 context bridge；`src/renderer.js`：渲染层入口；三个窗口页面为 `index.html`（主挂件）、`quick-add.html`（速记小窗）与 `focus.html`（专注小窗）。
 - 核心逻辑 `src/taskModel.js` / `src/report.js` / `src/store.js` 与界面解耦，可脱离 Electron 单测。
 - `server-lite/`：现行同步服务端（零 npm 依赖，按同步码分空间）；`server/`：已放弃的 v3.0 账号制 Go 实现，**不部署、不进安装包**，仅作接口语义参考。
 - 用户数据在 `%APPDATA%\lightframe-worklog`（`tasks.json` / `dailyLogs.json` / `settings.json` / `syncmeta.json` / `backups/`）；调试时不要清空或覆盖。
