@@ -72,3 +72,32 @@ test('copyText: 失败时提示', async () => {
   await api.copyText('abc');
   assert.equal(toasts[0].kind, 'error');
 });
+
+test('openFocusWindow: 桥缺失时静默，存在时打开小窗', () => {
+  const toasts = [];
+  const missing = harness({}, toasts);
+  assert.equal(missing.openFocusWindow(), undefined);
+  assert.equal(missing.openFocusWindow(() => {}), undefined);
+
+  let opened = 0;
+  const api = harness({ focus: { openWindow: () => { opened++; return true; } } }, toasts);
+  assert.equal(api.openFocusWindow(), true);
+  assert.equal(opened, 1);
+});
+
+test('onFocusCompleted: 桥缺失返回空退订，存在时透传并返回退订', () => {
+  const api = harness({}, []);
+  const unsub = api.onFocusCompleted(() => {});
+  assert.equal(typeof unsub, 'function');
+  assert.equal(unsub(), undefined);
+
+  let handler = null;
+  let unsubscribed = 0;
+  const withFocus = harness({
+    focus: { onCompleted: (cb) => { handler = cb; return () => { unsubscribed++; }; } }
+  }, []);
+  const off = withFocus.onFocusCompleted((p) => { handler = p; });
+  assert.equal(typeof handler, 'function');
+  off();
+  assert.equal(unsubscribed, 1);
+});

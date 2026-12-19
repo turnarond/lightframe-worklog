@@ -46,8 +46,14 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
     return focus.openWindow();
   }
 
+  // 订阅专注完成：桥缺失时返回空退订函数
+  function onFocusCompleted(cb) {
+    const focus = bridge && bridge.focus;
+    if (!focus || typeof focus.onCompleted !== 'function') return function () {};
+    return focus.onCompleted(cb);
+  }
+
   return Object.assign({}, bridge, {
-    apiCall, writeApi, copyText, openFocusWindow,
-    onFocusCompleted: function (cb) { return bridge.focus.onCompleted(cb); }
+    apiCall, writeApi, copyText, openFocusWindow, onFocusCompleted
   });
 }
