@@ -569,7 +569,7 @@ function registerIpc() {
   registerFocusIpc({
     ipcMain: ipcMain,
     focus: focus,
-    openFocusWindow: showFocusWindow,
+    openFocusWindow: function () { showFocusWindow(); },
     listTasks: listFocusTasks
   });
 
