@@ -507,7 +507,8 @@ import { createAppInit } from './appInit.mjs';
     applyHotkey: settingsView.applyHotkey,
     applySyncCode: syncView.applySyncCode,
     applyWidgetStyle: widgetView.applyWidgetStyle,
-    bridge: bridge,
+    // 合并 ipcBridge 包装方法（openFocusWindow 等），原 window.api 方法保持不变
+    bridge: Object.assign({}, bridge, ipc),
     checkForUpdate: checkForUpdate,
     clearConflicts: syncView.clearConflicts,
     clearSyncCode: syncView.clearSyncCode,

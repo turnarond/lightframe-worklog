@@ -9,25 +9,28 @@ test('buildTrayTemplate: 菜单项顺序与点击回调', () => {
     onShow: () => calls.push('show'),
     onOpenTab: (tab) => calls.push('tab:' + tab),
     onQuit: () => calls.push('quit'),
-    onQuickAdd: () => calls.push('quick')
+    onQuickAdd: () => calls.push('quick'),
+    onOpenFocus: () => calls.push('focus')
   });
-  assert.equal(template.length, 8);
+  assert.equal(template.length, 9);
   assert.equal(template[0].label, '快速记一条');
   assert.equal(template[1].label, '显示主窗口');
   assert.equal(template[2].type, 'separator');
   assert.equal(template[3].label, '今日任务');
   assert.equal(template[4].label, '今天日报');
   assert.equal(template[5].label, '本周周报');
-  assert.equal(template[6].type, 'separator');
-  assert.equal(template[7].label, '退出');
+  assert.equal(template[6].label, '专注计时…');
+  assert.equal(template[7].type, 'separator');
+  assert.equal(template[8].label, '退出');
 
   template[0].click();
   template[1].click();
   template[3].click();
   template[4].click();
   template[5].click();
-  template[7].click();
-  assert.deepEqual(calls, ['quick', 'show', 'tab:task', 'tab:daily', 'tab:weekly', 'quit']);
+  template[6].click();
+  template[8].click();
+  assert.deepEqual(calls, ['quick', 'show', 'tab:task', 'tab:daily', 'tab:weekly', 'focus', 'quit']);
 });
 
 test('buildTrayTemplate 支持动态今日数量与日报状态', () => {

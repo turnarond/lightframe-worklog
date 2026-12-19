@@ -108,6 +108,11 @@ export function createAppEvents({
 
     // 桌面挂件：手柄控件
     D['w-expand'].addEventListener('click', toggleExpand);
+    if (D['w-focus']) {
+      D['w-focus'].addEventListener('click', function () {
+        if (typeof bridge.openFocusWindow === 'function') bridge.openFocusWindow();
+      });
+    }
     if (D['w-more'] && D['w-menu']) {
       D['w-more'].addEventListener('click', function (event) {
         event.stopPropagation();

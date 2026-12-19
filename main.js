@@ -292,6 +292,7 @@ function makeTrayMenu(labels) {
     onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
     onQuit: () => { app.isQuitting = true; app.quit(); },
     onQuickAdd: showQuickAdd,
+    onOpenFocus: showFocusWindow,
     labels: labels
   }));
 }

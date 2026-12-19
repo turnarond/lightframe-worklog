@@ -39,5 +39,12 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
     }
   }
 
-  return { apiCall, writeApi, copyText };
+  // 打开专注小窗：桥缺失时静默跳过（旧 preload / 专注窗口不可用的环境）
+  function openFocusWindow() {
+    const focus = bridge && bridge.focus;
+    if (!focus || typeof focus.openWindow !== 'function') return undefined;
+    return focus.openWindow();
+  }
+
+  return { apiCall, writeApi, copyText, openFocusWindow };
 }
