@@ -24,7 +24,7 @@ function fakeNode() {
   };
 }
 
-function harness() {
+function harness(overrides) {
   const nodes = {};
   const D = new Proxy(nodes, {
     get(target, key) {
@@ -35,11 +35,11 @@ function harness() {
   });
   const bridge = {};
   const noop = function () {};
-  const mod = A.createAppEvents({
+  const mod = A.createAppEvents(Object.assign({
     D: D,
     RP: {},
     TM: {},
-    addCategory: noop, apiCall: noop, applyDataStatus: noop, applyHotkey: noop,
+    addCategory: noop, apiCall: noop, appendProgressLine: noop, applyDataStatus: noop, applyHotkey: noop,
     applySyncCode: noop, applyWidgetStyle: noop, bridge: bridge, checkForUpdate: noop,
     clearConflicts: noop, clearSyncCode: noop, closeEditor: noop, closePalette: noop,
     closeSettings: noop, conflictThrottle: { shouldNotify: () => true }, copyDaily: noop,
@@ -56,7 +56,7 @@ function harness() {
     setViewDay: noop, shiftMonth: noop, shiftWeek: noop, showToast: noop,
     state: { settings: {}, tab: 'task' }, switchTab: noop,
     getTabs: () => [], toggleExpand: noop
-  });
+  }, overrides || {}));
   return { mod: mod, nodes: nodes, bridge: bridge };
 }
 
@@ -68,4 +68,35 @@ test('点击 w-focus 打开专注小窗', () => {
   h.mod.bindEvents();
   h.nodes['w-focus'].click();
   assert.equal(opened, 1);
+});
+
+test('subscribeBridge: 专注结束追加日报进展', () => {
+  const lines = [];
+  const h = harness({ appendProgressLine: (line) => { lines.push(line); return Promise.resolve(true); } });
+  let handler = null;
+  h.bridge.onFocusCompleted = (cb) => { handler = cb; };
+  h.mod.subscribeBridge();
+  assert.equal(typeof handler, 'function');
+  handler({ durationMs: 25 * 60000, taskTitle: '写计划' });
+  assert.deepEqual(lines, ['· 专注 25 分钟：写计划']);
+  handler({ durationMs: 0 });
+  assert.deepEqual(lines, ['· 专注 25 分钟：写计划', '· 专注 1 分钟']);
+});
+
+test('subscribeBridge: 写专注日报失败只告警不抛出', async () => {
+  const warns = [];
+  const origWarn = console.warn;
+  console.warn = (...args) => { warns.push(args); };
+  try {
+    const h = harness({ appendProgressLine: () => Promise.reject(new Error('磁盘满')) });
+    let handler = null;
+    h.bridge.onFocusCompleted = (cb) => { handler = cb; };
+    h.mod.subscribeBridge();
+    handler({ durationMs: 60000, taskTitle: 'x' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(warns.length, 1);
+    assert.match(String(warns[0][0]), /写专注日报失败/);
+  } finally {
+    console.warn = origWarn;
+  }
 });

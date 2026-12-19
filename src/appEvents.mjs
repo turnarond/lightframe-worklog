@@ -7,6 +7,7 @@ export function createAppEvents({
   TM,
   addCategory,
   apiCall,
+  appendProgressLine,
   applyDataStatus,
   applyHotkey,
   applySyncCode,
@@ -528,6 +529,15 @@ export function createAppEvents({
       });
     }
     if (typeof bridge.onOpenTab === 'function') bridge.onOpenTab(openView);
+
+    // 专注结束：把一段进展追加进当天日报（失败只告警，不影响计时）
+    if (bridge.onFocusCompleted) {
+      bridge.onFocusCompleted(function (p) {
+        const mins = Math.max(1, Math.round((p.durationMs || 0) / 60000));
+        const line = '· 专注 ' + mins + ' 分钟' + (p.taskTitle ? '：' + p.taskTitle : '');
+        appendProgressLine(line).catch(function (err) { console.warn('[光影] 写专注日报失败', err); });
+      });
+    }
   }
 
   return { bindEvents, subscribeBridge };

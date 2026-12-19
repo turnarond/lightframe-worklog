@@ -503,6 +503,7 @@ import { createAppInit } from './appInit.mjs';
     TM: TM,
     addCategory: settingsView.addCategory,
     apiCall: apiCall,
+    appendProgressLine: daily.appendProgressLine,
     applyDataStatus: backupView.applyDataStatus,
     applyHotkey: settingsView.applyHotkey,
     applySyncCode: syncView.applySyncCode,

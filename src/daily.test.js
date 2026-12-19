@@ -177,6 +177,18 @@ test('flushDailySave: 今日三栏落盘后记录一次 daily-close 并回传 on
   assert.deepEqual(other, [], '非今日日报不计收口');
 });
 
+test('appendProgressLine: 追加到当日进展并落盘', async () => {
+  const h = harness();
+  h.state.today = '2026-12-07';
+  h.state.logs['2026-12-07'] = { date: '2026-12-07', progress: '上午修了一个 bug', issues: '', plan: '' };
+  h.nodes['daily-progress'].value = '上午修了一个 bug';
+  const ok = await h.mod.appendProgressLine('· 专注 25 分钟：写计划');
+  assert.equal(ok, true);
+  assert.equal(h.state.logs['2026-12-07'].progress, '上午修了一个 bug\n· 专注 25 分钟：写计划');
+  assert.equal(h.writes.at(-1).m, 'saveLogs');
+  assert.equal(h.writes.at(-1).v['2026-12-07'].progress.includes('专注 25 分钟'), true);
+});
+
 test('saveInlineProgress: 写盘成功回调 onSaved，失败不回调', async () => {
   const saved = [];
   const h = harness({ onSaved: (entry) => saved.push(entry) });

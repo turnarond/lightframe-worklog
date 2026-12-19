@@ -144,5 +144,25 @@ export function createDaily({
     return true;
   }
 
-  return { renderDaily, renderDailySummary, setSaveHint, scheduleDailySave, flushDailySave, goDaily, copyDaily, saveInlineProgress };
+  async function appendProgressLine(line) {
+    const text = String(line || '').trim();
+    if (!text) return false;
+    await flushDailySave();
+    const state = getState();
+    const date = state.today;
+    const current = state.logs[date] || {};
+    const prev = String(current.progress || '').replace(/\s+$/, '');
+    state.logs[date] = Object.assign({}, current, {
+      date: date,
+      progress: (prev ? prev + '\n' : '') + text,
+      issues: current.issues || '',
+      plan: current.plan || '',
+      updatedAt: new Date().toISOString()
+    });
+    if (!await writeApi('saveLogs', state.logs)) return false;
+    if (state.dailyDate === date) renderDaily();
+    return true;
+  }
+
+  return { renderDaily, renderDailySummary, setSaveHint, scheduleDailySave, flushDailySave, goDaily, copyDaily, saveInlineProgress, appendProgressLine };
 }
