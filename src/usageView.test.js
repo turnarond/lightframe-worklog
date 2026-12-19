@@ -13,7 +13,8 @@ function make(summary) {
         calls.push('get');
         if (summary instanceof Error) throw summary;
         return summary;
-      }
+      },
+      getFocusSummary: async () => ({ todayMs: 50 * 60000, weekMs: 150 * 60000 })
     }
   });
   return { view, D, calls };
@@ -30,6 +31,7 @@ test('renderUsageSummary: 有数据时格式化 7/28 天读数', async () => {
   assert.match(D['usage-summary'].textContent, /近 7 天使用 3 天/);
   assert.match(D['usage-summary'].textContent, /捕获 5 条/);
   assert.match(D['usage-summary'].textContent, /近 28 天使用 9 天/);
+  assert.match(D['usage-summary'].textContent, /专注 今日 50 分钟 · 本周 150 分钟/);
 });
 
 test('renderUsageSummary: 无数据或异常时降级', async () => {
@@ -39,6 +41,17 @@ test('renderUsageSummary: 无数据或异常时降级', async () => {
   const err = make(new Error('boom'));
   await err.view.renderUsageSummary();
   assert.equal(err.D['usage-summary'].textContent, '暂无使用记录');
+});
+
+test('renderUsageSummary: bridge 缺少 getFocusSummary 时不写专注段且不抛错', async () => {
+  const D = { 'usage-summary': { textContent: '' }, 'settings-modal': { hidden: false } };
+  const view = createUsageView({
+    getD: () => D,
+    bridge: { getUsageSummary: async () => SUMMARY }
+  });
+  await view.renderUsageSummary();
+  assert.match(D['usage-summary'].textContent, /近 7 天使用 3 天/);
+  assert.doesNotMatch(D['usage-summary'].textContent, /专注/);
 });
 
 test('refreshUsageSummaryIfOpen: 只在设置弹窗打开时刷新', async () => {

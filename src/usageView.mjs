@@ -9,9 +9,13 @@ export function createUsageView({ getD, bridge }) {
     try {
       const s = await bridge.getUsageSummary();
       if (!s) throw new Error('no summary');
+      const f = bridge.getFocusSummary ? await bridge.getFocusSummary() : null;
+      const focusText = f
+        ? '；专注 今日 ' + Math.round(f.todayMs / 60000) + ' 分钟 · 本周 ' + Math.round(f.weekMs / 60000) + ' 分钟'
+        : '';
       node.textContent = '近 7 天使用 ' + s.last7.activeDays + ' 天 · 捕获 ' +
         s.last7.captures + ' 条 · 日终收口 ' + s.last7.dailyCloses +
-        ' 天；近 28 天使用 ' + s.last28.activeDays + ' 天';
+        ' 天；近 28 天使用 ' + s.last28.activeDays + ' 天' + focusText;
     } catch (err) {
       node.textContent = '暂无使用记录';
     }
