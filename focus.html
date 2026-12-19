@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; script-src 'self' 'unsafe-inline'" />
+  <title>专注</title>
+  <link rel="stylesheet" href="src/styles/focus.css" />
+</head>
+<body>
+  <header class="focus-head">
+    <span id="focus-phase">待开始</span>
+    <span id="focus-dots">○○○○</span>
+  </header>
+  <main class="focus-body">
+    <div id="focus-time" class="focus-time">25:00</div>
+    <div id="focus-task" class="focus-task"></div>
+    <select id="focus-task-select" class="focus-task-select"></select>
+  </main>
+  <footer class="focus-actions">
+    <button id="focus-start">开始</button>
+    <button id="focus-pause" hidden>暂停</button>
+    <button id="focus-resume" hidden>继续</button>
+    <button id="focus-skip" hidden>跳过</button>
+    <button id="focus-stop" hidden>停止</button>
+  </footer>
+  <script type="module">
+    import { createFocusView } from './src/focusView.mjs';
+    const view = createFocusView({
+      getD: () => document,
+      bridge: window.api.focus,
+      document: document
+    });
+    window.addEventListener('DOMContentLoaded', () => { view.init(); });
+  </script>
+</body>
+</html>

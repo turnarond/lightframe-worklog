@@ -48,6 +48,7 @@
       "main/**/*",
       "index.html",
       "quick-add.html",
+      "focus.html",
       "src/**/*",
       "!src/**/*.test.js",
       "assets/**/*"

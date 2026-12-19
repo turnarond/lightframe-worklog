@@ -65,3 +65,26 @@ export function buildQuickAddOptions({ iconPath, preloadPath }) {
     }
   };
 }
+
+export const FOCUS_SIZE = { width: 320, height: 220 };
+
+export function buildFocusOptions({ iconPath, preloadPath }) {
+  return {
+    width: FOCUS_SIZE.width,
+    height: FOCUS_SIZE.height,
+    frame: false,
+    resizable: false,
+    movable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    backgroundColor: '#f3ece0',
+    icon: iconPath,
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  };
+}

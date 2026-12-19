@@ -32,7 +32,7 @@ const { summarizeUsage, computeTodayStatus, formatTrayTooltip, buildTrayLabels }
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
 const { createTray, buildTrayTemplate, refreshTray } = require('./main/tray.mjs');
-const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions } = require('./main/window.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions, buildFocusOptions } = require('./main/window.mjs');
 const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
@@ -254,6 +254,34 @@ function showQuickAdd() {
     quickAddWindow.show();
     quickAddWindow.focus();
     markUsage('open');
+  }
+}
+
+// ---------- 专注小窗 ----------
+function showFocusWindow() {
+  if (!focusWindow || focusWindow.isDestroyed()) {
+    focusWindow = new BrowserWindow(buildFocusOptions({
+      iconPath: ICON_PATH,
+      preloadPath: path.join(__dirname, 'preload.js')
+    }));
+    focusWindow.loadFile('focus.html');
+    focusWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
+    focusWindow.setMenu(null);
+    focusWindow.once('ready-to-show', function () {
+      if (!focusWindow || focusWindow.isDestroyed()) return;
+      focusWindow.center();
+      focusWindow.show();
+      focusWindow.focus();
+    });
+    // 关闭 = 隐藏；只有真正退出应用时才销毁
+    focusWindow.on('close', function (event) {
+      if (!app.isQuitting && focusWindow) { event.preventDefault(); focusWindow.hide(); }
+    });
+    focusWindow.on('closed', function () { focusWindow = null; });
+  } else {
+    if (focusWindow.isMinimized()) focusWindow.restore();
+    focusWindow.show();
+    focusWindow.focus();
   }
 }
 

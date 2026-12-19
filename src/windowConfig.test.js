@@ -51,6 +51,19 @@ test('buildQuickAddOptions: 速记窗配置与安全设置', () => {
   assert.equal(o.webPreferences.sandbox, false);
 });
 
+test('buildFocusOptions: 专注小窗无边框置顶且不显示在任务栏', () => {
+  const opts = W.buildFocusOptions({ iconPath: 'i.ico', preloadPath: 'p.js' });
+  assert.equal(opts.width, 320);
+  assert.equal(opts.height, 220);
+  assert.equal(opts.frame, false);
+  assert.equal(opts.alwaysOnTop, true);
+  assert.equal(opts.skipTaskbar, true);
+  assert.equal(opts.show, false);
+  assert.equal(opts.webPreferences.preload, 'p.js');
+  assert.equal(opts.webPreferences.contextIsolation, true);
+  assert.equal(opts.webPreferences.nodeIntegration, false);
+});
+
 test('clampWidgetHeight: 钳制到 360–820', () => {
   assert.equal(W.clampWidgetHeight(500), 500);
   assert.equal(W.clampWidgetHeight(100), 360);
