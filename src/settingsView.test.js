@@ -27,6 +27,7 @@ function make(overrides) {
   const D = {};
   ['cat-chips', 'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey',
     'set-capture-clipboard', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val',
+    'set-focus-work', 'set-focus-short', 'set-focus-long', 'set-focus-every', 'set-focus-sound',
     'cat-input', 'settings-modal', 'settings-close', 'w-settings'].forEach((id) => { D[id] = node(); });
   const calls = [];
   const toasts = [];
@@ -128,4 +129,38 @@ test('applyHotkey: 未变、成功、失败回退', async () => {
   await view.applyHotkey('Bad+Key');
   assert.equal(state.settings.hotkey, 'Ctrl+Shift+Space');
   assert.match(toasts[1], /退回/);
+});
+
+test('专注设置：渲染当前值，change 合法值写回并持久化', async () => {
+  const { view, D, state, calls } = make();
+  state.settings.focus = { workMin: 30, shortBreakMin: 6, longBreakMin: 20, longBreakEvery: 3, sound: false };
+  view.renderSettings();
+  assert.equal(D['set-focus-work'].value, 30);
+  assert.equal(D['set-focus-short'].value, 6);
+  assert.equal(D['set-focus-long'].value, 20);
+  assert.equal(D['set-focus-every'].value, 3);
+  assert.equal(D['set-focus-sound'].checked, false);
+
+  D['set-focus-work'].value = '45';
+  await D['set-focus-work'].onchange();
+  assert.equal(state.settings.focus.workMin, 45);
+  assert.equal(D['set-focus-work'].value, 45);
+  assert.ok(calls.includes('persist'));
+
+  D['set-focus-sound'].checked = true;
+  await D['set-focus-sound'].onchange();
+  assert.equal(state.settings.focus.sound, true);
+});
+
+test('专注设置：非法值回退默认', async () => {
+  const { view, D, state } = make();
+  state.settings.focus = { workMin: 30, shortBreakMin: 6, longBreakMin: 20, longBreakEvery: 3, sound: true };
+  assert.equal(await view.saveFocusSetting('workMin', '0'), 25);
+  assert.equal(await view.saveFocusSetting('shortBreakMin', '121'), 5);
+  assert.equal(await view.saveFocusSetting('longBreakMin', 'abc'), 15);
+  assert.equal(await view.saveFocusSetting('longBreakEvery', '9'), 4);
+  assert.equal(await view.saveFocusSetting('longBreakEvery', '1'), 4);
+  assert.equal(await view.saveFocusSetting('workMin', '12.6'), 13);
+  assert.equal(state.settings.focus.workMin, 13);
+  assert.equal(D['set-focus-work'].value, 13);
 });

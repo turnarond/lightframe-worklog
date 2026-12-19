@@ -290,6 +290,31 @@
         </div>
       </section>
 
+      <section class="set-block" id="focus-block">
+        <h3>专注</h3>
+        <div class="set-row">
+          <span class="lbl">专注时长（分钟）</span>
+          <input type="number" class="focus-num" id="set-focus-work" min="1" max="120" step="1" aria-label="专注时长（分钟）" />
+        </div>
+        <div class="set-row">
+          <span class="lbl">短休（分钟）</span>
+          <input type="number" class="focus-num" id="set-focus-short" min="1" max="120" step="1" aria-label="短休时长（分钟）" />
+        </div>
+        <div class="set-row">
+          <span class="lbl">长休（分钟）</span>
+          <input type="number" class="focus-num" id="set-focus-long" min="1" max="120" step="1" aria-label="长休时长（分钟）" />
+        </div>
+        <div class="set-row">
+          <span class="lbl">长休间隔（轮）</span>
+          <input type="number" class="focus-num" id="set-focus-every" min="2" max="8" step="1" aria-label="长休间隔（轮）" />
+        </div>
+        <div class="set-row">
+          <span class="lbl">结束提示音</span>
+          <input type="checkbox" class="switch" id="set-focus-sound" aria-label="结束提示音" />
+        </div>
+        <p class="set-tip">专注/休息 1–120 分钟，长休间隔 2–8 轮；非法值回退默认。修改在下一段开始时生效。</p>
+      </section>
+
       <section class="set-block" id="engagement-block">
         <h3>回访</h3>
         <p class="set-tip" id="usage-summary">暂无使用记录</p>

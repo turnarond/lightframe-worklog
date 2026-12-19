@@ -156,6 +156,20 @@
   outline: none;
 }
 #set-hotkey:focus { border-color: var(--accent-ink); }
+.focus-num {
+  margin-left: auto;
+  width: 72px;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.7857rem;
+  text-align: right;
+  outline: none;
+}
+.focus-num:focus { border-color: var(--accent-ink); }
 .set-tip {
   margin: 6px 0 0;
   font-size: 0.7857rem;

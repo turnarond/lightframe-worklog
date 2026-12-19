@@ -7,6 +7,23 @@ const SETTINGS_DEPS = ['getState', 'D', 'el', 'clear', 'renderVersion', 'renderS
   'renderBackupArea', 'renderUsageSummary', 'loadConflicts', 'renderCategorySelect',
   'persistSettings', 'showToast', 'apiCall', 'defaultHotkey'];
 
+// 专注设置：与 focusEngine / DEFAULT_SETTINGS 的默认值保持一致
+const FOCUS_DEFAULTS = { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true };
+const FOCUS_LIMITS = {
+  workMin: [1, 120], shortBreakMin: [1, 120], longBreakMin: [1, 120], longBreakEvery: [2, 8]
+};
+
+function currentFocus(settings) {
+  return Object.assign({}, FOCUS_DEFAULTS, (settings && settings.focus) || {});
+}
+
+// 非整数或越界一律回退默认值
+function focusInt(raw, key) {
+  const v = Math.round(Number(raw));
+  const range = FOCUS_LIMITS[key];
+  return Number.isFinite(v) && v >= range[0] && v <= range[1] ? v : FOCUS_DEFAULTS[key];
+}
+
 export function createSettingsView(deps) {
   requireDeps(deps, SETTINGS_DEPS, 'settingsView');
   const {
@@ -48,10 +65,38 @@ export function createSettingsView(deps) {
       if (D['set-scale-val']) D['set-scale-val'].textContent = Math.round(s * 100) + '%';
       D['set-scale'].style.setProperty('--fill', ((s - 0.85) / (1.4 - 0.85) * 100) + '%');
     }
+    renderFocusInputs(currentFocus(settings));
     renderVersion();
     renderSyncArea();
     renderBackupArea();
     renderUsageSummary();
+  }
+
+  // 渲染专注设置并绑定 change（用 onchange 属性，重复打开不会叠加监听）
+  function renderFocusInputs(focus) {
+    [['set-focus-work', 'workMin'], ['set-focus-short', 'shortBreakMin'],
+      ['set-focus-long', 'longBreakMin'], ['set-focus-every', 'longBreakEvery']].forEach(function (pair) {
+      const node = D[pair[0]];
+      if (!node) return;
+      const key = pair[1];
+      node.value = focus[key];
+      node.onchange = function () { return saveFocusSetting(key, this.value); };
+    });
+    if (D['set-focus-sound']) {
+      D['set-focus-sound'].checked = focus.sound !== false;
+      D['set-focus-sound'].onchange = function () { return saveFocusSetting('sound', this.checked); };
+    }
+  }
+
+  // 专注设置：校验（非法回退默认）后写回 state 并持久化
+  async function saveFocusSetting(key, rawValue) {
+    const state = getState();
+    const focus = currentFocus(state.settings);
+    focus[key] = key === 'sound' ? !!rawValue : focusInt(rawValue, key);
+    state.settings.focus = focus;
+    renderFocusInputs(focus);
+    await persistSettings();
+    return focus[key];
   }
 
   function openSettings() {
@@ -122,5 +167,5 @@ export function createSettingsView(deps) {
     else showToast('该组合键无效或被占用，已退回 ' + applied, 'error');
   }
 
-  return { renderSettings, openSettings, closeSettings, addCategory, removeCategory, applyHotkey };
+  return { renderSettings, openSettings, closeSettings, addCategory, removeCategory, applyHotkey, saveFocusSetting };
 }
