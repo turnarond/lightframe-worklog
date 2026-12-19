@@ -136,6 +136,33 @@ function enqueueWrite(filePath, job) {
   return next;
 }
 
+const RENAME_RETRIES = 5;
+const RENAME_BACKOFF_MS = 20;
+
+function isTransientRenameError(err) {
+  return !!err && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES');
+}
+
+function sleep(ms) {
+  return new Promise(function (resolve) { setTimeout(resolve, ms); });
+}
+
+// Windows 上杀毒/索引器会短暂持锁目标文件，rename 可能瞬时 EPERM/EBUSY。
+// 有界退避重试，不掩盖其它错误（只对瞬时锁错误重试，最终仍失败会如实抛出）。
+async function renameWithRetry(from, to) {
+  let lastErr = null;
+  for (let i = 0; i < RENAME_RETRIES; i++) {
+    try {
+      return await fsp.rename(from, to);
+    } catch (err) {
+      if (!isTransientRenameError(err)) throw err;
+      lastErr = err;
+      await sleep(RENAME_BACKOFF_MS * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
 async function writeJson(filePath, data) {
   return enqueueWrite(filePath, async function () {
     const dir = path.dirname(filePath);
@@ -143,7 +170,7 @@ async function writeJson(filePath, data) {
     const tmpPath = filePath + '.' + process.pid + '.' + (++tmpSeq) + '.tmp';
     await fsp.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
     try {
-      await fsp.rename(tmpPath, filePath);
+      await renameWithRetry(tmpPath, filePath);
     } catch (err) {
       await fsp.unlink(tmpPath).catch(function () {});
       throw err;

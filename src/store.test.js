@@ -190,6 +190,26 @@ test('rename 失败时清理临时文件并如实抛错', async () => {
   assert.deepEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')), []);
 });
 
+test('rename 遇 EPERM 瞬时锁定时有界重试并最终成功', async () => {
+  const file = path.join(tmpDir(), 'settings.json');
+  const store = S.createSettingsStore(file);
+  const fsp = fs.promises;
+  const origRename = fsp.rename;
+  let calls = 0;
+  fsp.rename = async function (from, to) {
+    calls++;
+    if (calls <= 2) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; }
+    return origRename.call(this, from, to);
+  };
+  try {
+    await store.save(S.DEFAULT_SETTINGS);
+  } finally {
+    fsp.rename = origRename;
+  }
+  assert.equal(calls, 3, '前两次 EPERM 后第三次成功');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).hotkey, S.DEFAULT_SETTINGS.hotkey);
+});
+
 // ---------- 容错 ----------
 
 test('损坏 JSON → 各自安全默认，不抛错', async () => {
