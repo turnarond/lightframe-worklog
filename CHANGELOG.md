@@ -4,11 +4,13 @@
 
 ## [Unreleased]
 
+（暂无）
+
+## [2.21.0] - 2026-12-18 · renderer 拆分收尾与专注番茄钟
+
 ### Added
 - 专注番茄钟：独立小窗、可选绑定任务、25/5 节奏（可配置）、专注结束自动写日报并记录本地会话。
 - 设置页回访摘要显示今日/本周专注时长。
-
-## [2.21.0] - 2026-12-18 · renderer 拆分收尾
 
 ### Changed
 - `src/renderer.js` 881 → 596 行：删除 81 个同名包装，按提案 §3 重排工厂创建顺序并收敛 late-bound lambda；迁出 `domUtils` / `markdownFields` / `sessionData` / `settingsPersistence` / `clock` / `navigation` / `appInit`。
