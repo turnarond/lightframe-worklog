@@ -160,7 +160,12 @@ export function createDaily({
       updatedAt: new Date().toISOString()
     });
     if (!await writeApi('saveLogs', state.logs)) return false;
-    if (state.dailyDate === date) renderDaily();
+    if (state.dailyDate === date) {
+      renderDaily();
+      // renderDaily 对聚焦框按约定不回写；这里必须同步，否则后续 flush 会用旧值覆盖追加行
+      const progressBox = getD()['daily-progress'];
+      if (doc.activeElement === progressBox) progressBox.value = state.logs[date].progress;
+    }
     return true;
   }
 

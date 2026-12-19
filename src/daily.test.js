@@ -31,6 +31,7 @@ function harness(overrides) {
   const writes = [];
   const copies = [];
   const timers = [];
+  const doc = { activeElement: (overrides && overrides.activeElement) || null };
   const opts = Object.assign({
     getState: () => state,
     getD: () => nodes,
@@ -41,12 +42,12 @@ function harness(overrides) {
     writeApi: async (m, v) => { writes.push({ m, v }); return true; },
     copyText: async (t, ok) => { copies.push({ t, ok }); },
     showToast: () => {},
-    document: { activeElement: (overrides && overrides.activeElement) || null },
+    document: doc,
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: () => {},
     consoleError: () => {}
   }, overrides || {});
-  return { mod: D.createDaily(opts), nodes, state, writes, copies, timers };
+  return { mod: D.createDaily(opts), nodes, state, writes, copies, timers, doc };
 }
 
 test('renderDaily: 渲染标签、汇总与空态', () => {
@@ -187,6 +188,22 @@ test('appendProgressLine: 追加到当日进展并落盘', async () => {
   assert.equal(h.state.logs['2026-12-07'].progress, '上午修了一个 bug\n· 专注 25 分钟：写计划');
   assert.equal(h.writes.at(-1).m, 'saveLogs');
   assert.equal(h.writes.at(-1).v['2026-12-07'].progress.includes('专注 25 分钟'), true);
+});
+
+test('appendProgressLine: 聚焦进展框时同步回写，避免后续 flush 丢行', async () => {
+  const h = harness();
+  h.state.today = '2026-12-07';
+  h.state.dailyDate = '2026-12-07';
+  h.state.logs['2026-12-07'] = { date: '2026-12-07', progress: '上午修了一个 bug', issues: '', plan: '' };
+  h.nodes['daily-progress'].value = '上午修了一个 bug';
+  h.doc.activeElement = h.nodes['daily-progress'];
+  const ok = await h.mod.appendProgressLine('· 专注 25 分钟：写计划');
+  assert.equal(ok, true);
+  assert.match(h.nodes['daily-progress'].value, /专注 25 分钟/, '聚焦中的 textarea 也须同步追加行');
+  // 模拟随后的一次自动保存：不得用 textarea 旧值覆盖掉追加行
+  h.mod.scheduleDailySave();
+  await h.mod.flushDailySave();
+  assert.equal(h.state.logs['2026-12-07'].progress, '上午修了一个 bug\n· 专注 25 分钟：写计划');
 });
 
 test('saveInlineProgress: 写盘成功回调 onSaved，失败不回调', async () => {
