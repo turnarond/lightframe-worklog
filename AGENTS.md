@@ -19,7 +19,7 @@
 - 核心逻辑 `src/taskModel.js` / `src/report.js` / `src/store.js` 与界面解耦，可脱离 Electron 单测。
 - `server-lite/`：现行同步服务端（零 npm 依赖，按同步码分空间）；`server/`：已放弃的 v3.0 账号制 Go 实现，**不部署、不进安装包**，仅作接口语义参考。
 - 用户数据在 `%APPDATA%\lightframe-worklog`（`tasks.json` / `dailyLogs.json` / `settings.json` / `syncmeta.json` / `backups/`）；调试时不要清空或覆盖。
-- 打包白名单在 `package.json` 的 `build.files`：运行时只收 `main.js`、`preload.js`、`main/**`、`src/**`（排除 `*.test.js`）、`assets/**`、`index.html`、`quick-add.html`。新增顶层目录或运行时文件必须同步白名单（v2.14.0 曾因漏掉 `main/` 导致 asar 缺模块）。
+- 打包白名单在 `package.json` 的 `build.files`：运行时只收 `main.js`、`preload.js`、`main/**`、`src/**`（排除 `*.test.js`）、`assets/**`、`index.html`、`quick-add.html`、`focus.html`。新增顶层目录或运行时文件必须同步白名单（v2.14.0 曾因漏掉 `main/` 导致 asar 缺模块）。
 - 模块制式混用：`.mjs` 是 ESM，`.js` 默认 CommonJS（无 `"type": "module"`）；不要把 `require` 写进 `.mjs`。
 
 ## 三、交互与文档
@@ -70,7 +70,7 @@
 - 渲染层所有 IPC 调用包 try/catch；全局快捷键注册失败必须回退默认键，不得崩溃。
 - `ffmpeg.dll`、`dxcompiler.dll` 必须保留在安装包中，不得再作为「瘦身」对象（v2.11.0 事故）。
 - 引入代码签名时**先不要设置 `publisherName`**：否则仍是旧发布者的存量安装会立即无法自动更新；待存量用户升级完再收紧（见签名方案 §3，不可逆）。
-- 已知债务：`main.js`（735 行）仍超过手册「单文件 > 600 行 = 腐朽」阈值，重构须单独立项、先提案后实施；`src/renderer.js` 已于 v2.21.0 第二阶段降至 596 行（≤600）；`src/styles/*.css`（最大 336 行）在阈值内。
+- 已知债务：`main.js`（719 行）仍超过手册「单文件 > 600 行 = 腐朽」阈值，重构须单独立项、先提案后实施；`src/renderer.js` 已于 v2.21.0 第二阶段降至 596 行（≤600）；`src/styles/*.css`（最大 350 行）在阈值内。
 - CI 已接入：`.github/workflows/ci.yml` 在 push（main / tag）与 PR 运行 Windows 门禁；本地命令仍可复跑。
 - 分支保护尚未配置；建议在 GitHub 把 `Windows gates` 设为 required status check。
 - 完整安装/升级验收优先在 Windows Sandbox 或专用测试用户中手工执行；Sandbox 不可用且用户明确授权时，可先备份用户数据再在本机覆盖安装，并在发布记录标注限制（v2.19.1 先例）。
