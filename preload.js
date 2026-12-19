@@ -50,6 +50,31 @@ contextBridge.exposeInMainWorld('api', {
   removeConflict: function (id) { return ipcRenderer.invoke('conflicts:remove', id); },
   clearConflicts: function () { return ipcRenderer.invoke('conflicts:clear'); },
 
+  // 专注番茄钟
+  focus: {
+    start: function (opts) { return ipcRenderer.invoke('focus:start', opts); },
+    pause: function () { return ipcRenderer.invoke('focus:pause'); },
+    resume: function () { return ipcRenderer.invoke('focus:resume'); },
+    skip: function () { return ipcRenderer.invoke('focus:skip'); },
+    stop: function () { return ipcRenderer.invoke('focus:stop'); },
+    getState: function () { return ipcRenderer.invoke('focus:getState'); },
+    openWindow: function () { return ipcRenderer.invoke('focus:openWindow'); },
+    getSummary: function () { return ipcRenderer.invoke('focus:summary'); },
+    listTasks: function () { return ipcRenderer.invoke('focus:listTasks'); },
+    onState: function (cb) {
+      if (typeof cb !== 'function') return function () {};
+      const handler = function (_e, payload) { cb(payload); };
+      ipcRenderer.on('focus:state', handler);
+      return function () { ipcRenderer.removeListener('focus:state', handler); };
+    },
+    onCompleted: function (cb) {
+      if (typeof cb !== 'function') return function () {};
+      const handler = function (_e, payload) { cb(payload); };
+      ipcRenderer.on('focus:completed', handler);
+      return function () { ipcRenderer.removeListener('focus:completed', handler); };
+    }
+  },
+
   // 应用动作
   copyText: function (text) { return ipcRenderer.invoke('app:copy', text); },
   readClipboardText: function () { return ipcRenderer.invoke('app:readClipboardText'); },

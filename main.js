@@ -22,7 +22,7 @@ const {
 
 const {
   createTaskStore, createLogStore, createSettingsStore, createSyncMetaStore, createConflictStore,
-  createUsageStore, defaultSyncMeta, DEFAULT_SETTINGS
+  createUsageStore, createFocusStore, defaultSyncMeta, DEFAULT_SETTINGS
 } = require('./src/store.js');
 const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
 const { createSyncBridge } = require('./src/syncBridge.js');
@@ -41,6 +41,8 @@ const { registerBackupIpc } = require('./main/ipc-backup.mjs');
 const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
 const { createConflictService } = require('./main/conflicts.mjs');
+const { registerFocusIpc } = require('./main/ipc-focus.mjs');
+const { createFocus } = require('./main/focus.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -86,6 +88,9 @@ app.setAppUserModelId(APP_ID);
 // ---------- 状态 ----------
 let mainWindow = null;
 let quickAddWindow = null;
+// 专注小窗由 showFocusWindow 创建（Task 6）；此处先声明供状态广播使用
+let focusWindow = null;
+let focus = null;
 let tray = null;
 let reminderTimer = null;
 let morningWarnDate = '';
@@ -207,6 +212,14 @@ function sendToMain(channel, payload) {
   }
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
+  }
+}
+
+// 专注状态同时推给主挂件与专注小窗（窗口不存在时跳过）
+function broadcastFocus(channel, payload) {
+  sendToMain(channel, payload);
+  if (focusWindow && !focusWindow.isDestroyed()) {
+    focusWindow.webContents.send(channel, payload);
   }
 }
 
@@ -401,6 +414,19 @@ function openQuickAdd() {
   sendToMain('open-tab', 'quickadd');
 }
 
+// 专注完成/休息结束的系统通知（与日终、晨间提醒同一套 Notification 用法）
+function notifyFocus(title, body) {
+  try {
+    if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return false;
+    const notification = new Notification({ title: title, body: body });
+    notification.show();
+    return true;
+  } catch (err) {
+    console.warn('[notify] 专注提醒失败：', err && err.message);
+    return false;
+  }
+}
+
 function notifyMorning() {
   try {
     if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) {
@@ -486,6 +512,13 @@ function assertWritable(kind) {
 }
 
 // ---------- IPC ----------
+async function listFocusTasks() {
+  const tasks = await stores.tasks.load();
+  return tasks
+    .filter(function (t) { return !t.deletedAt; })
+    .map(function (t) { return { id: t.id, title: t.title }; });
+}
+
 function registerIpc() {
   // 数据类 IPC（tasks/logs/settings:load|save）见 main/ipc-data.mjs
   registerDataIpc({
@@ -530,6 +563,14 @@ function registerIpc() {
   registerConflictIpc({
     ipcMain: ipcMain,
     conflictService: conflictService
+  });
+
+  // 专注番茄钟 IPC（focus:*）见 main/ipc-focus.mjs
+  registerFocusIpc({
+    ipcMain: ipcMain,
+    focus: focus,
+    openFocusWindow: showFocusWindow,
+    listTasks: listFocusTasks
   });
 
   // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
@@ -663,6 +704,16 @@ async function bootstrap() {
   });
 
   ready = true;
+
+  // 专注番茄钟：会话独立文件（不参与同步）；状态广播到主挂件与专注小窗
+  const focusStore = createFocusStore(path.join(userData, 'focus.json'));
+  focus = createFocus({
+    getSettings: () => settings,
+    focusStore: focusStore,
+    notify: notifyFocus,
+    broadcast: broadcastFocus,
+    now: () => Date.now()
+  });
 
   const reminders = createReminders({
     isReady: () => ready,
