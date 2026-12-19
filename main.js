@@ -642,8 +642,7 @@ async function bootstrap() {
   focusRuntime = createFocusRuntime({
     app, BrowserWindow, Notification, path, userData,
     baseDir: __dirname, iconPath: ICON_PATH, createFocusStore,
-    getSettings: () => settings, stores, ipcMain, sendToMain,
-    beep: () => shell.beep()
+    getSettings: () => settings, stores, ipcMain, sendToMain, beep: () => shell.beep()
   });
   focusRuntime.start();
   // 速记小窗：窗口生命周期见 main/quickAddWindow.mjs
