@@ -64,3 +64,45 @@ test('时长非法时回退默认（1–120 分钟以外）', () => {
   engine.start();
   assert.equal(engine.snapshot().totalMs, 25 * 60000, '0 → 回退默认 25 分钟');
 });
+
+test('恢复后的精确边界：未到点不触发', () => {
+  const h = harness();
+  h.engine.start();
+  h.advance(10 * 60000);
+  h.engine.pause();
+  h.advance(5 * 60000);              // 暂停期间时钟流逝，恢复时必须重设 endsAt
+  h.engine.resume();
+  h.advance(14 * 60000);
+  assert.equal(h.engine.tick(), null, '剩余 1 分钟时不得触发');
+  h.advance(60000);
+  assert.equal(h.engine.tick().type, 'focusCompleted');
+});
+
+test('第 4 段后的长休为 15 分钟', () => {
+  const h = harness();
+  h.engine.start({ taskId: 't1' });
+  for (let i = 0; i < 4; i++) {
+    h.advance(25 * 60000);
+    h.engine.tick();
+    if (i < 3) { h.advance(5 * 60000); h.engine.tick(); }
+  }
+  const snap = h.engine.snapshot();
+  assert.equal(snap.phase, 'longBreak');
+  assert.equal(snap.totalMs, 15 * 60000);
+});
+
+test('休息结束事件携带 taskId 与时长', () => {
+  const h = harness();
+  h.engine.start({ taskId: 't1' });
+  h.advance(25 * 60000);
+  h.engine.tick();
+  h.advance(5 * 60000);
+  assert.deepEqual(h.engine.tick(), { type: 'breakCompleted', taskId: 't1', durationMs: 5 * 60000 });
+});
+
+test('短休时长非法时也回退默认', () => {
+  const engine = createFocusEngine({ durations: { shortBreakMin: 999 }, now: () => 0 });
+  engine.start();
+  engine.skip();
+  assert.equal(engine.snapshot().totalMs, 5 * 60000);
+});

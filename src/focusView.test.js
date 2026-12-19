@@ -107,6 +107,17 @@ test('init: 订阅状态、填充任务下拉并绑定按钮', async () => {
   assert.deepEqual(start[1], { taskId: 't2', taskTitle: '写代码' });
 });
 
+test('init: 初始状态立即渲染，skip/stop 各自绑定', async () => {
+  const h = initHarness({ tasks: [] });
+  await h.view.init();
+  assert.equal(h.D['focus-phase'].textContent, '待开始', 'getState 初始渲染');
+  assert.equal(h.D['focus-time'].textContent, '25:00');
+  await fire(h.D['focus-skip'], 'click');
+  await fire(h.D['focus-stop'], 'click');
+  assert.equal(h.calls.filter((c) => c[0] === 'skip').length, 1);
+  assert.equal(h.calls.filter((c) => c[0] === 'stop').length, 1);
+});
+
 test('init: 任务下拉缺失时不崩溃', async () => {
   const h = initHarness({ withSelect: false, tasks: [{ id: 't1', title: '写计划' }] });
   await h.view.init();

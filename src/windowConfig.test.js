@@ -64,6 +64,15 @@ test('buildFocusOptions: 专注小窗无边框置顶且不显示在任务栏', (
   assert.equal(opts.webPreferences.nodeIntegration, false);
 });
 
+test('buildFocusOptions: 尺寸固定、可拖动、沙箱与背景色', () => {
+  const opts = W.buildFocusOptions({ iconPath: 'i.ico', preloadPath: 'p.js' });
+  assert.equal(opts.resizable, false);
+  assert.equal(opts.movable, true);
+  assert.equal(opts.backgroundColor, '#f3ece0');
+  assert.equal(opts.icon, 'i.ico');
+  assert.equal(opts.webPreferences.sandbox, false);
+});
+
 test('clampWidgetHeight: 钳制到 360–820', () => {
   assert.equal(W.clampWidgetHeight(500), 500);
   assert.equal(W.clampWidgetHeight(100), 360);
