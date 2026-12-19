@@ -48,7 +48,6 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
 
   return {
     apiCall, writeApi, copyText, openFocusWindow,
-    onFocusCompleted: function (cb) { return window.api.focus.onCompleted(cb); },
-    getFocusSummary: function () { return window.api.focus.getSummary(); }
+    onFocusCompleted: function (cb) { return window.api.focus.onCompleted(cb); }
   };
 }

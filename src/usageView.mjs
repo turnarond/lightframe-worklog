@@ -9,7 +9,7 @@ export function createUsageView({ getD, bridge }) {
     try {
       const s = await bridge.getUsageSummary();
       if (!s) throw new Error('no summary');
-      const f = bridge.getFocusSummary ? await bridge.getFocusSummary() : null;
+      const f = bridge.focus && typeof bridge.focus.getSummary === 'function' ? await bridge.focus.getSummary().catch(() => null) : null;
       const focusText = f
         ? '；专注 今日 ' + Math.round(f.todayMs / 60000) + ' 分钟 · 本周 ' + Math.round(f.weekMs / 60000) + ' 分钟'
         : '';
