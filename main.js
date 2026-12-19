@@ -32,7 +32,7 @@ const { summarizeUsage, computeTodayStatus, formatTrayTooltip, buildTrayLabels }
 const { pad2, todayString, hhmmString } = require('./main/timeUtils.mjs');
 const { createReminders } = require('./main/reminders.mjs');
 const { createTray, buildTrayTemplate, refreshTray } = require('./main/tray.mjs');
-const { WIDGET_SIZE, buildMainWindowOptions, buildQuickAddOptions, buildFocusOptions } = require('./main/window.mjs');
+const { WIDGET_SIZE, buildMainWindowOptions } = require('./main/window.mjs');
 const { registerWindowIpc } = require('./main/ipc-window.mjs');
 const { registerAppIpc } = require('./main/ipc-app.mjs');
 const { registerDataIpc } = require('./main/ipc-data.mjs');
@@ -41,8 +41,8 @@ const { registerBackupIpc } = require('./main/ipc-backup.mjs');
 const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
 const { createConflictService } = require('./main/conflicts.mjs');
-const { registerFocusIpc } = require('./main/ipc-focus.mjs');
-const { createFocus } = require('./main/focus.mjs');
+const { createFocusRuntime } = require('./main/focusRuntime.mjs');
+const { createQuickAddWindow } = require('./main/quickAddWindow.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -87,10 +87,8 @@ app.setAppUserModelId(APP_ID);
 
 // ---------- 状态 ----------
 let mainWindow = null;
-let quickAddWindow = null;
-// 专注小窗由 showFocusWindow 创建（Task 6）；此处先声明供状态广播使用
-let focusWindow = null;
-let focus = null;
+let quickAddRuntime = null;
+let focusRuntime = null;
 let tray = null;
 let reminderTimer = null;
 let morningWarnDate = '';
@@ -215,75 +213,7 @@ function sendToMain(channel, payload) {
   }
 }
 
-// 专注状态同时推给主挂件与专注小窗（窗口不存在时跳过）
-function broadcastFocus(channel, payload) {
-  sendToMain(channel, payload);
-  if (focusWindow && !focusWindow.isDestroyed()) {
-    focusWindow.webContents.send(channel, payload);
-  }
-}
-
 // ---------- 速记框 ----------
-function showQuickAdd() {
-  if (!quickAddWindow || quickAddWindow.isDestroyed()) {
-    quickAddWindow = new BrowserWindow(buildQuickAddOptions({
-      iconPath: ICON_PATH,
-      preloadPath: path.join(__dirname, 'preload.js')
-    }));
-
-    quickAddWindow.loadFile('quick-add.html');
-    // 速记窗同样禁止应用内导航
-    quickAddWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
-    quickAddWindow.setMenu(null);
-
-    quickAddWindow.once('ready-to-show', function () {
-      if (!quickAddWindow || quickAddWindow.isDestroyed()) return;
-      quickAddWindow.center();
-      quickAddWindow.show();
-      quickAddWindow.focus();
-      markUsage('open');
-    });
-
-    // 失焦不在此处处理：由页面判断（原生下拉弹出时会短暂失焦）
-    quickAddWindow.on('closed', function () {
-      quickAddWindow = null;
-    });
-  } else {
-    if (quickAddWindow.isMinimized()) quickAddWindow.restore();
-    quickAddWindow.center();
-    quickAddWindow.show();
-    quickAddWindow.focus();
-    markUsage('open');
-  }
-}
-
-// ---------- 专注小窗 ----------
-function showFocusWindow() {
-  if (!focusWindow || focusWindow.isDestroyed()) {
-    focusWindow = new BrowserWindow(buildFocusOptions({
-      iconPath: ICON_PATH,
-      preloadPath: path.join(__dirname, 'preload.js')
-    }));
-    focusWindow.loadFile('focus.html');
-    focusWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
-    focusWindow.setMenu(null);
-    focusWindow.once('ready-to-show', function () {
-      if (!focusWindow || focusWindow.isDestroyed()) return;
-      focusWindow.center();
-      focusWindow.show();
-      focusWindow.focus();
-    });
-    // 关闭 = 隐藏；只有真正退出应用时才销毁
-    focusWindow.on('close', function (event) {
-      if (!app.isQuitting && focusWindow) { event.preventDefault(); focusWindow.hide(); }
-    });
-    focusWindow.on('closed', function () { focusWindow = null; });
-  } else {
-    if (focusWindow.isMinimized()) focusWindow.restore();
-    focusWindow.show();
-    focusWindow.focus();
-  }
-}
 
 // ---------- 托盘（逻辑在 main/tray.mjs） ----------
 function makeTrayMenu(labels) {
@@ -291,8 +221,8 @@ function makeTrayMenu(labels) {
     onShow: showMainWindow,
     onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
     onQuit: () => { app.isQuitting = true; app.quit(); },
-    onQuickAdd: showQuickAdd,
-    onOpenFocus: showFocusWindow,
+    onQuickAdd: () => quickAddRuntime.show(),
+    onOpenFocus: () => focusRuntime.showWindow(),
     labels: labels
   }));
 }
@@ -333,7 +263,7 @@ function registerHotkey(accelerator) {
     const key = typeof accelerator === 'string' && accelerator.trim()
       ? accelerator.trim()
       : DEFAULT_SETTINGS.hotkey;
-    return globalShortcut.register(key, function () { showQuickAdd(); });
+    return globalShortcut.register(key, function () { quickAddRuntime.show(); });
   } catch (err) {
     console.warn('[hotkey] 注册异常：', err && err.message);
     return false;
@@ -443,19 +373,6 @@ function openQuickAdd() {
   sendToMain('open-tab', 'quickadd');
 }
 
-// 专注完成/休息结束的系统通知（与日终、晨间提醒同一套 Notification 用法）
-function notifyFocus(title, body) {
-  try {
-    if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) return false;
-    const notification = new Notification({ title: title, body: body });
-    notification.show();
-    return true;
-  } catch (err) {
-    console.warn('[notify] 专注提醒失败：', err && err.message);
-    return false;
-  }
-}
-
 function notifyMorning() {
   try {
     if (typeof Notification.isSupported === 'function' && !Notification.isSupported()) {
@@ -541,13 +458,6 @@ function assertWritable(kind) {
 }
 
 // ---------- IPC ----------
-async function listFocusTasks() {
-  const tasks = await stores.tasks.load();
-  return tasks
-    .filter(function (t) { return !t.deletedAt; })
-    .map(function (t) { return { id: t.id, title: t.title }; });
-}
-
 function registerIpc() {
   // 数据类 IPC（tasks/logs/settings:load|save）见 main/ipc-data.mjs
   registerDataIpc({
@@ -594,13 +504,7 @@ function registerIpc() {
     conflictService: conflictService
   });
 
-  // 专注番茄钟 IPC（focus:*）见 main/ipc-focus.mjs
-  registerFocusIpc({
-    ipcMain: ipcMain,
-    focus: focus,
-    openFocusWindow: function () { showFocusWindow(); },
-    listTasks: listFocusTasks
-  });
+  // 专注番茄钟 IPC（focus:*）由 main/focusRuntime.mjs 在启动时注册
 
   // 备份类 IPC（backup:*）见 main/ipc-backup.mjs
   registerBackupIpc({
@@ -734,15 +638,15 @@ async function bootstrap() {
 
   ready = true;
 
-  // 专注番茄钟：会话独立文件（不参与同步）；状态广播到主挂件与专注小窗
-  const focusStore = createFocusStore(path.join(userData, 'focus.json'));
-  focus = createFocus({
-    getSettings: () => settings,
-    focusStore: focusStore,
-    notify: notifyFocus,
-    broadcast: broadcastFocus,
-    now: () => Date.now()
+  // 专注番茄钟：小窗、广播、通知与 IPC 装配见 main/focusRuntime.mjs
+  focusRuntime = createFocusRuntime({
+    app, BrowserWindow, Notification, path, userData,
+    baseDir: __dirname, iconPath: ICON_PATH, createFocusStore,
+    getSettings: () => settings, stores, ipcMain, sendToMain
   });
+  focusRuntime.start();
+  // 速记小窗：窗口生命周期见 main/quickAddWindow.mjs
+  quickAddRuntime = createQuickAddWindow({ BrowserWindow, path, baseDir: __dirname, iconPath: ICON_PATH, markUsage });
 
   const reminders = createReminders({
     isReady: () => ready,

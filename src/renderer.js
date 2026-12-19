@@ -170,8 +170,7 @@ import { createAppInit } from './appInit.mjs';
     if (typeof bridge.markUsage !== 'function') return Promise.resolve();
     try {
       var result = bridge.markUsage(type);
-      if (result && typeof result.then === 'function') return result.catch(function () {});
-      return Promise.resolve();
+      return result && typeof result.then === 'function' ? result.catch(function () {}) : Promise.resolve();
     } catch (e) { return Promise.resolve(); }
   }
 
@@ -508,8 +507,7 @@ import { createAppInit } from './appInit.mjs';
     applyHotkey: settingsView.applyHotkey,
     applySyncCode: syncView.applySyncCode,
     applyWidgetStyle: widgetView.applyWidgetStyle,
-    // 合并 ipcBridge 包装方法（openFocusWindow 等），原 window.api 方法保持不变
-    bridge: Object.assign({}, bridge, ipc),
+    bridge: ipc,
     checkForUpdate: checkForUpdate,
     clearConflicts: syncView.clearConflicts,
     clearSyncCode: syncView.clearSyncCode,
