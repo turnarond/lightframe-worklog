@@ -75,6 +75,7 @@ export function createFocusRuntime(deps) {
       focusStore: createFocusStore(path.join(userData, 'focus.json')),
       notify: notify,
       broadcast: broadcast,
+      beep: deps.beep,
       now: deps.now || (() => Date.now()),
       timers: deps.timers
     });

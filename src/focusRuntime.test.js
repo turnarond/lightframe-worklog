@@ -58,6 +58,7 @@ function harness() {
   const handlers = {};
   const toMain = [];
   const stored = [];
+  const beeps = [];
   let now = 0;
   const intervals = [];
   const runtime = createFocusRuntime({
@@ -73,6 +74,7 @@ function harness() {
     stores: { tasks: { load: async () => [{ id: 't1', title: '甲' }, { id: 't2', title: '乙', deletedAt: 1 }] } },
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; } },
     sendToMain: (ch, p) => toMain.push({ ch, p }),
+    beep: () => beeps.push(1),
     now: () => now,
     timers: {
       setInterval: (fn) => { intervals.push(fn); return intervals.length; },
@@ -80,7 +82,7 @@ function harness() {
     }
   });
   return {
-    runtime, app, instances, shown, handlers, toMain, stored, intervals,
+    runtime, app, instances, shown, handlers, toMain, stored, intervals, beeps,
     advance(ms) { now += ms; }
   };
 }
@@ -159,6 +161,7 @@ test('focus 完成：写会话、通知并广播 focus:completed', async () => {
   assert.equal(h.stored[0].taskId, 't1');
   assert.equal(h.shown.length, 1);
   assert.equal(h.shown[0].title, '专注完成');
+  assert.equal(h.beeps.length, 1, '提示音经 beep 依赖播放');
   assert.ok(h.toMain.some((x) => x.ch === 'focus:completed'));
 });
 

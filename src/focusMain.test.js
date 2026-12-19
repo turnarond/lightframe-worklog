@@ -3,24 +3,28 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createFocus } = require('../main/focus.mjs');
 
-function harness() {
+function harness(overrides) {
   let now = 0;
   const broadcasts = [];
   const notes = [];
   const stored = [];
   const intervals = [];
-  const focus = createFocus({
-    getSettings: () => ({ focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4 } }),
+  const cleared = [];
+  const beeps = [];
+  const settings = { focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true } };
+  const focus = createFocus(Object.assign({
+    getSettings: () => settings,
     focusStore: { append: async (s) => { stored.push(s); return 1; }, load: async () => ({ sessions: [] }) },
     notify: (title, body) => notes.push({ title, body }),
     broadcast: (ch, p) => broadcasts.push({ ch, p }),
     now: () => now,
+    beep: () => beeps.push(now),
     timers: {
       setInterval: (fn) => { intervals.push(fn); return intervals.length; },
-      clearInterval: () => {}
+      clearInterval: (id) => { cleared.push(id); }
     }
-  });
-  return { focus, advance(ms) { now += ms; }, broadcasts, notes, stored, intervals };
+  }, overrides || {}));
+  return { focus, settings, advance(ms) { now += ms; }, broadcasts, notes, stored, intervals, cleared, beeps };
 }
 
 test('专注结束：记录会话、广播完成、通知并停在休息段', async () => {
@@ -87,4 +91,51 @@ test('会话落盘失败：记录错误且计时状态不受影响', async () =>
   } finally {
     console.error = originalError;
   }
+});
+
+test('start: 空闲时按最新设置重建引擎时长，进行中的会话不受影响', () => {
+  const h = harness();
+  h.settings.focus.workMin = 50;
+  h.focus.start({});
+  assert.equal(h.focus.snapshot().totalMs, 50 * 60000);
+
+  h.settings.focus.workMin = 10;
+  h.focus.start({});
+  assert.equal(h.focus.snapshot().totalMs, 50 * 60000, '进行中的会话不受影响');
+  h.focus.stop();
+});
+
+test('pause 停止 1s interval，resume 重启', () => {
+  const h = harness();
+  h.focus.start({});
+  assert.equal(h.intervals.length, 1);
+  h.focus.pause();
+  assert.deepEqual(h.cleared, [1]);
+  h.focus.resume();
+  assert.equal(h.intervals.length, 2);
+  h.focus.stop();
+});
+
+test('专注结束停在休息段时同样停止 interval', () => {
+  const h = harness();
+  h.focus.start({});
+  h.advance(25 * 60000);
+  h.intervals[0]();
+  assert.equal(h.focus.snapshot().phase, 'paused');
+  assert.ok(h.cleared.length >= 1);
+});
+
+test('提示音：sound 为 true 时 beep，关闭后不 beep', () => {
+  const h = harness();
+  h.focus.start({});
+  h.advance(25 * 60000);
+  h.intervals[0]();
+  assert.equal(h.beeps.length, 1);
+
+  h.focus.stop();
+  h.settings.focus.sound = false;
+  h.focus.start({});
+  h.advance(25 * 60000);
+  h.intervals[h.intervals.length - 1]();
+  assert.equal(h.beeps.length, 1);
 });

@@ -10,11 +10,11 @@ function readDurations(settings) {
 }
 
 export function createFocus(deps) {
-  const { getSettings, focusStore, notify, broadcast, now, timers } = deps;
+  const { getSettings, focusStore, notify, broadcast, now, timers, beep } = deps;
   const clock = now || function () { return Date.now(); };
   const setT = (timers && timers.setInterval) || setInterval;
   const clearT = (timers && timers.clearInterval) || clearInterval;
-  const engine = createFocusEngine({ durations: readDurations(getSettings()), now: clock });
+  let engine = createFocusEngine({ durations: readDurations(getSettings()), now: clock });
   let taskTitle = '';
   let handle = null;
 
@@ -45,8 +45,12 @@ export function createFocus(deps) {
     } else if (notify) {
       notify('休息结束', '准备好后开始下一段专注');
     }
+    if (beep && readDurations(getSettings()).sound !== false) {
+      try { beep(); } catch (err) { /* 提示音失败静默降级，不影响状态推进 */ }
+    }
     // 不自动续：停在下一段的起点，由用户点继续。
     engine.pause();
+    stopTicking();
   }
 
   function tick() {
@@ -58,15 +62,19 @@ export function createFocus(deps) {
 
   function start(opts) {
     taskTitle = (opts && opts.taskTitle) || '';
-    const state = engine.start(opts);
+    // 空闲时按最新设置重建引擎，让设置改动在下一段生效；进行中的会话不受影响
+    if (engine.snapshot().phase === 'idle') {
+      engine = createFocusEngine({ durations: readDurations(getSettings()), now: clock });
+    }
+    engine.start(opts);
     ensureTicking();
     broadcast('focus:state', snapshot());
     return snapshot();
   }
 
-  function pause() { const s = engine.pause(); broadcast('focus:state', snapshot()); return snapshot(); }
+  function pause() { engine.pause(); stopTicking(); broadcast('focus:state', snapshot()); return snapshot(); }
   function resume() { engine.resume(); ensureTicking(); broadcast('focus:state', snapshot()); return snapshot(); }
-  function skip() { engine.skip(); engine.pause(); broadcast('focus:state', snapshot()); return snapshot(); }
+  function skip() { engine.skip(); engine.pause(); stopTicking(); broadcast('focus:state', snapshot()); return snapshot(); }
   function stop() { engine.stop(); stopTicking(); broadcast('focus:state', snapshot()); return snapshot(); }
 
   async function summary() {
