@@ -83,6 +83,28 @@ test('subscribeBridge: 专注结束追加日报进展', () => {
   assert.deepEqual(lines, ['· 专注 25 分钟：写计划', '· 专注 1 分钟']);
 });
 
+test('天气：初始状态渲染、广播更新与点击切换详情', async () => {
+  const h = harness();
+  const data = (tempC, icon) => ({
+    tempC, feelsC: tempC - 1, text: '阴', icon, highC: tempC + 3, lowC: tempC - 4, windKmh: 6, fetchedAt: 0
+  });
+  let onState = null;
+  h.bridge.weather = {
+    get: () => Promise.resolve({ enabled: true, city: '上海', data: data(12, '☁') }),
+    onState: (cb) => { onState = cb; }
+  };
+  h.mod.bindEvents();
+  h.mod.subscribeBridge();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.nodes['head-weather'].hidden, false);
+  assert.equal(h.nodes['head-weather'].textContent, '☁ 12°');
+  h.nodes['weather-detail'].hidden = true;
+  h.nodes['head-weather'].click();
+  assert.equal(h.nodes['weather-detail'].hidden, false);
+  onState({ enabled: true, city: '上海', data: data(9, '🌧') });
+  assert.equal(h.nodes['head-weather'].textContent, '🌧 9°');
+});
+
 test('subscribeBridge: 写专注日报失败只告警不抛出', async () => {
   const warns = [];
   const origWarn = console.warn;

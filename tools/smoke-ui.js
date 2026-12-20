@@ -200,6 +200,8 @@ async function main() {
       await ev("!!document.getElementById('w-daily-nudge') && !!document.getElementById('w-daily-progress')");
     results['设置页回访摘要已挂载'] =
       await ev("!!document.getElementById('usage-summary')");
+    results['天气默认关闭时头部按钮隐藏'] =
+      await ev("document.getElementById('head-weather').hidden === true");
     // 布局回归：临时强制收起态 + 日终条可见，量盒子后恢复现场（不涉及时间逻辑）
     results['日终条不与日期抬头重叠'] =
       await ev("(function(){var n=document.getElementById('w-daily-nudge');var m=document.querySelector('.w-mast');if(!n||!m)return false;var wasHidden=n.hidden;var wasExpanded=document.body.classList.contains('expanded');var wasHas=document.body.classList.contains('has-daily-nudge');document.body.classList.remove('expanded');document.body.classList.add('has-daily-nudge');n.hidden=false;var nb=n.getBoundingClientRect();var mb=m.getBoundingClientRect();var ok=nb.top>=mb.bottom-0.5;window.__nudgeBox={nudgeTop:nb.top,mastBottom:mb.bottom,gap:nb.top-mb.bottom,nudgeHeight:nb.height,mastHeight:mb.height};n.hidden=wasHidden;document.body.classList.toggle('expanded',wasExpanded);document.body.classList.toggle('has-daily-nudge',wasHas);return ok;})()");

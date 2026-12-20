@@ -1,6 +1,8 @@
 // appEvents.mjs —— 事件绑定与主进程事件订阅（从 renderer.js 抽出）。
 // 依赖由 appShell 注入；这是装配层模块，行为由打包版烟测守护。
 
+import { createWeatherView } from './weatherView.mjs';
+
 export function createAppEvents({
   D,
   RP,
@@ -68,6 +70,9 @@ export function createAppEvents({
   getTabs,
   toggleExpand
 }) {
+  // 天气挂件：纯显示视图；状态由主进程 weather:get / weather:state 提供
+  var weatherView = createWeatherView({ getD: function () { return D; } });
+
   function bindEvents() {
     // 速记
     D['quickadd'].addEventListener('submit', handleAdd);
@@ -167,6 +172,7 @@ export function createAppEvents({
       if (typeof bridge.quit === 'function') { try { bridge.quit(); } catch (e) { /* 忽略 */ } }
     });
     D['w-settings'].addEventListener('click', openSettings);
+    if (D['head-weather']) D['head-weather'].addEventListener('click', function () { weatherView.toggle(); });
     if (D['w-daily-nudge']) {
       D['w-daily-save'].addEventListener('click', saveInlineDaily);
       D['w-daily-progress'].addEventListener('keydown', function (event) {
@@ -529,6 +535,17 @@ export function createAppEvents({
       });
     }
     if (typeof bridge.onOpenTab === 'function') bridge.onOpenTab(openView);
+
+    // 天气挂件：先订阅广播，再拉初始状态（窗口未就绪时早先的广播会丢，靠这里补）；
+    // 默认关闭时视图保持 hidden，weather.get 只读缓存，不联网。
+    if (bridge.weather) {
+      if (typeof bridge.weather.onState === 'function') {
+        bridge.weather.onState(function (s) { weatherView.render(s); });
+      }
+      if (typeof bridge.weather.get === 'function') {
+        bridge.weather.get().then(function (s) { weatherView.render(s); }).catch(function () {});
+      }
+    }
 
     // 专注结束：把一段进展追加进当天日报（失败只告警，不影响计时）
     if (bridge.onFocusCompleted) {
