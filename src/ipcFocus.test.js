@@ -10,8 +10,8 @@ test('注册全部 focus 通道并转发到 focus 实例', async () => {
   const focus = {
     start: (o) => { calls.push(['start', o]); return { phase: 'focus' }; },
     pause: () => ({ phase: 'paused' }), resume: () => ({ phase: 'focus' }),
-    skip: () => ({ phase: 'shortBreak' }), stop: () => ({ phase: 'idle' }),
-    snapshot: () => ({ phase: 'idle' }), summary: async () => ({ todayMs: 1, weekMs: 2 })
+    skip: () => ({ phase: 'shortBreak' }), stop: () => ({ phase: 'stopped' }),
+    snapshot: () => ({ phase: 'snap' }), summary: async () => ({ todayMs: 1, weekMs: 2 })
   };
   let opened = 0;
   registerFocusIpc({ ipcMain, focus, openFocusWindow: () => { opened++; }, listTasks: async () => [{ id: 't1', title: '任务一' }] });
@@ -24,8 +24,8 @@ test('注册全部 focus 通道并转发到 focus 实例', async () => {
   assert.deepEqual(await handlers['focus:pause']({}), { phase: 'paused' });
   assert.deepEqual(await handlers['focus:resume']({}), { phase: 'focus' });
   assert.deepEqual(await handlers['focus:skip']({}), { phase: 'shortBreak' });
-  assert.deepEqual(await handlers['focus:stop']({}), { phase: 'idle' });
-  assert.deepEqual(await handlers['focus:getState']({}), { phase: 'idle' });
+  assert.deepEqual(await handlers['focus:stop']({}), { phase: 'stopped' });
+  assert.deepEqual(await handlers['focus:getState']({}), { phase: 'snap' });
   handlers['focus:openWindow']({});
   assert.equal(opened, 1);
   assert.deepEqual(await handlers['focus:summary']({}), { todayMs: 1, weekMs: 2 });
