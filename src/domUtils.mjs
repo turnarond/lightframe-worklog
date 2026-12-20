@@ -67,6 +67,7 @@ export function createDomUtils(deps) {
       'usage-summary',
       'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey', 'set-capture-clipboard', 'set-reset-pos', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val', 'btn-quit', 'toast',
       'set-focus-work', 'set-focus-short', 'set-focus-long', 'set-focus-every', 'set-focus-sound',
+      'set-weather-enabled', 'set-weather-city', 'set-weather-save', 'set-weather-status',
       'palette', 'palette-backdrop', 'palette-input', 'palette-list',
       'app-version', 'check-update',
       'sync-block', 'sync-server', 'sync-code', 'sync-status',      'sync-apply', 'sync-generate', 'sync-copy', 'sync-clear', 'sync-now', 'sync-resume',

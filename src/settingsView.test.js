@@ -28,6 +28,7 @@ function make(overrides) {
   ['cat-chips', 'set-launch', 'set-tray', 'set-morning-reminder', 'set-hotkey',
     'set-capture-clipboard', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val',
     'set-focus-work', 'set-focus-short', 'set-focus-long', 'set-focus-every', 'set-focus-sound',
+    'set-weather-enabled', 'set-weather-city', 'set-weather-save', 'set-weather-status',
     'cat-input', 'settings-modal', 'settings-close', 'w-settings'].forEach((id) => { D[id] = node(); });
   const calls = [];
   const toasts = [];
@@ -163,4 +164,59 @@ test('专注设置：非法值回退默认', async () => {
   assert.equal(await view.saveFocusSetting('workMin', '12.6'), 13);
   assert.equal(state.settings.focus.workMin, 13);
   assert.equal(D['set-focus-work'].value, 13);
+});
+
+test('天气设置：渲染当前值并保存解析后的城市', async () => {
+  const geocoded = [];
+  const h = make({
+    geocode: async (city) => { geocoded.push(city); return { ok: true, name: '武汉市', lat: 30.5, lon: 114.3, country: '中国' }; }
+  });
+  h.state.settings.weather = { enabled: true, city: '上海', lat: 31.2, lon: 121.5 };
+  h.view.renderSettings();
+  assert.equal(h.D['set-weather-enabled'].checked, true);
+  assert.equal(h.D['set-weather-city'].value, '上海');
+  assert.equal(h.D['set-weather-status'].textContent, '已配置：上海');
+
+  h.D['set-weather-city'].value = '武汉';
+  await h.D['set-weather-save'].onclick();
+  assert.deepEqual(geocoded, ['武汉']);
+  assert.equal(h.state.settings.weather.city, '武汉市');
+  assert.equal(h.state.settings.weather.lat, 30.5);
+  assert.equal(h.state.settings.weather.lon, 114.3);
+  assert.ok(h.calls.includes('persist'));
+  assert.equal(h.D['set-weather-status'].textContent, '已配置：武汉市');
+});
+
+test('天气设置：解析失败不改原配置、不持久化', async () => {
+  const h = make({ geocode: async () => ({ ok: false, error: 'not-found' }) });
+  h.state.settings.weather = { enabled: true, city: '上海', lat: 31.2, lon: 121.5 };
+  h.view.renderSettings();
+
+  h.D['set-weather-city'].value = '不存在市';
+  await h.D['set-weather-save'].onclick();
+  assert.equal(h.state.settings.weather.city, '上海');
+  assert.equal(h.state.settings.weather.lat, 31.2);
+  assert.equal(h.state.settings.weather.lon, 121.5);
+  assert.ok(!h.calls.includes('persist'));
+  assert.match(h.toasts[h.toasts.length - 1], /找不到该城市/);
+
+  h.D['set-weather-city'].value = '   ';
+  await h.D['set-weather-save'].onclick();
+  assert.equal(h.state.settings.weather.city, '上海');
+  assert.ok(!h.calls.includes('persist'));
+});
+
+test('天气设置：开关写回并持久化、触发刷新', async () => {
+  let refreshed = 0;
+  const h = make({ refreshWeather: async () => { refreshed += 1; } });
+  h.state.settings.weather = { enabled: false, city: '', lat: null, lon: null };
+  h.view.renderSettings();
+  assert.equal(h.D['set-weather-enabled'].checked, false);
+  assert.equal(h.D['set-weather-status'].textContent, '未配置');
+
+  h.D['set-weather-enabled'].checked = true;
+  await h.D['set-weather-enabled'].onchange();
+  assert.equal(h.state.settings.weather.enabled, true);
+  assert.ok(h.calls.includes('persist'));
+  assert.equal(refreshed, 1);
 });

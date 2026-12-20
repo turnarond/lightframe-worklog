@@ -322,6 +322,20 @@
         <p class="set-tip" id="usage-summary">暂无使用记录</p>
       </section>
 
+      <section class="set-block" id="weather-block">
+        <h3>天气</h3>
+        <div class="set-row">
+          <span class="lbl">开启天气</span>
+          <input type="checkbox" class="switch" id="set-weather-enabled" aria-label="开启天气" />
+        </div>
+        <div class="set-row">
+          <span class="lbl">城市</span>
+          <input type="text" id="set-weather-city" maxlength="40" placeholder="城市，如：上海" aria-label="天气城市" />
+          <button class="btn-mini" id="set-weather-save" type="button">保存城市</button>
+        </div>
+        <p id="set-weather-status" class="set-tip">未配置</p>
+      </section>
+
       <section class="set-block" id="sync-block">
         <h3>多设备同步</h3>
         <div class="set-row">

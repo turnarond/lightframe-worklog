@@ -66,6 +66,7 @@ export function createSettingsView(deps) {
       D['set-scale'].style.setProperty('--fill', ((s - 0.85) / (1.4 - 0.85) * 100) + '%');
     }
     renderFocusInputs(currentFocus(settings));
+    renderWeatherInputs(settings.weather || {});
     renderVersion();
     renderSyncArea();
     renderBackupArea();
@@ -97,6 +98,59 @@ export function createSettingsView(deps) {
     renderFocusInputs(focus);
     await persistSettings();
     return focus[key];
+  }
+
+  // 天气设置：渲染当前值并用 on* 属性绑定（重复打开不会叠加监听）
+  function renderWeatherInputs(weather) {
+    if (D['set-weather-enabled']) {
+      D['set-weather-enabled'].checked = !!weather.enabled;
+      D['set-weather-enabled'].onchange = function () { return saveWeatherEnabled(this.checked); };
+    }
+    if (D['set-weather-city']) D['set-weather-city'].value = weather.city || '';
+    if (D['set-weather-status']) {
+      D['set-weather-status'].textContent = weather.city ? '已配置：' + weather.city : '未配置';
+    }
+    if (D['set-weather-save']) {
+      D['set-weather-save'].onclick = function () { return saveWeatherCity(); };
+    }
+  }
+
+  async function saveWeatherEnabled(enabled) {
+    const state = getState();
+    state.settings.weather = Object.assign({}, state.settings.weather, { enabled: !!enabled });
+    await persistSettings();
+    // 刷新失败不影响设置已保存，静默忽略并保留当前界面
+    try { await refreshWeather(); } catch (_) { /* ignore */ }
+  }
+
+  // 先解析城市，成功才覆盖原配置；失败只提示，不改 city/lat/lon
+  async function saveWeatherCity() {
+    const city = String(D['set-weather-city'].value || '').trim();
+    if (!city) {
+      showToast('请输入城市名', 'error');
+      return;
+    }
+    const res = await geocode(city);
+    if (!res || !res.ok) {
+      showToast(res && res.error === 'network' ? '天气服务不可用' : '找不到该城市', 'error');
+      return;
+    }
+    const state = getState();
+    state.settings.weather = Object.assign({}, state.settings.weather,
+      { city: res.name, lat: res.lat, lon: res.lon });
+    await persistSettings();
+    renderWeatherInputs(state.settings.weather);
+    showToast('天气城市已更新：' + res.name, 'ok');
+  }
+
+  function geocode(city) {
+    if (typeof deps.geocode === 'function') return deps.geocode(city);
+    return window.api.weather.geocode(city);
+  }
+
+  function refreshWeather() {
+    if (typeof deps.refreshWeather === 'function') return deps.refreshWeather();
+    return window.api.weather.refresh();
   }
 
   function openSettings() {
