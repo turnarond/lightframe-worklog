@@ -250,6 +250,10 @@ body.ready .reveal { opacity: 1; transform: none; }
   .task .meta { gap: 5px; }
 }
 
+/* ---------- 天气（头部一行 + 详情，渲染逻辑见 src/weatherView.mjs） ---------- */
+.head-weather { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; margin-left: 8px; opacity: .8; }
+.weather-detail { font-size: 12px; opacity: .7; padding: 2px 0 0; }
+
 /* ---------- 降低动效 ---------- */
 @media (prefers-reduced-motion: reduce) {
   .reveal {
