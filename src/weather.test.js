@@ -79,6 +79,35 @@ test('失败保留旧值并标记 stale，60 秒内不重试', async () => {
   assert.equal(calls.length, 2, '60 秒内不重试');
 });
 
+test('成功刷新后 data 携带 fetchedAt，过期后 stale 且时间戳保留', async () => {
+  const h = harness();
+  await h.weather.refresh();
+  const s = h.weather.getState();
+  assert.equal(s.data.fetchedAt, 1000000);
+  assert.equal(s.stale, false);
+  h.advance(31 * 60000);
+  const later = h.weather.getState();
+  assert.equal(later.stale, true);
+  assert.equal(later.data.fetchedAt, 1000000, '旧值时间戳保留');
+});
+
+test('失败且无旧值：data=null 且 stale=false', async () => {
+  const weather = createWeather({
+    getSettings: () => ({ weather: { enabled: true, city: '上海', lat: 31.2, lon: 121.5 } }),
+    fetchImpl: async () => { throw new Error('network'); },
+    now: () => 0
+  });
+  const s = await weather.refresh();
+  assert.equal(s.data, null);
+  assert.equal(s.stale, false);
+});
+
+test('坐标缺失（null）时不发请求', async () => {
+  const h = harness({ weather: { enabled: true, city: '', lat: null, lon: null } });
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 0);
+});
+
 test('geocode: 成功 / 找不到 / 网络失败', async () => {
   const h = harness();
   assert.deepEqual(await h.weather.geocode('上海'), { ok: true, name: '上海', lat: 31.2, lon: 121.5, country: '中国' });

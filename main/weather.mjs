@@ -73,7 +73,8 @@ export function createWeather(deps) {
 
   async function refresh() {
     const s = settings();
-    const valid = s.lat >= -90 && s.lat <= 90 && s.lon >= -180 && s.lon <= 180;
+    const valid = Number.isFinite(s.lat) && Number.isFinite(s.lon) &&
+      s.lat >= -90 && s.lat <= 90 && s.lon >= -180 && s.lon <= 180;
     if (!s.enabled || !valid) return getState();
     if (cache && clock() - cache.fetchedAt < TTL_MS) return getState();
     if (failedAt && clock() - failedAt < FAIL_TTL_MS) return getState();
@@ -84,7 +85,8 @@ export function createWeather(deps) {
         '&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1');
       const parsed = parseForecast(json);
       if (!parsed) throw new Error('bad payload');
-      cache = { fetchedAt: clock(), data: parsed };
+      const fetchedAt = clock();
+      cache = { fetchedAt, data: Object.assign({}, parsed, { fetchedAt }) };
       failedAt = 0;
     } catch (err) {
       failedAt = clock();
