@@ -98,6 +98,22 @@ test('settings:save: 主进程无 lastReminded 时渲染层也不能凭空创建
   assert.equal('lastReminded' in r, false);
 });
 
+test('settings:save: 成功后回调 onSettingsSaved（天气失效刷新）', async () => {
+  const { handlers, calls } = harness({ onSettingsSaved: () => calls.push('weatherRefresh') });
+  await handlers['settings:save']({}, { weather: { enabled: true } });
+  assert.ok(calls.includes('weatherRefresh'));
+  assert.ok(calls.indexOf('applySettings') < calls.indexOf('weatherRefresh'), '应在应用设置之后刷新天气');
+});
+
+test('settings:save: 持久化失败时不回调 onSettingsSaved', async () => {
+  const { handlers, calls } = harness({
+    persistSettingsStrict: async () => { throw new Error('disk full'); },
+    onSettingsSaved: () => calls.push('weatherRefresh')
+  });
+  await assert.rejects(() => handlers['settings:save']({}, { weather: { enabled: true } }), /disk full/);
+  assert.equal(calls.includes('weatherRefresh'), false);
+});
+
 test('settings:save: 持久化失败时回滚设置', async () => {
   let toggle = 0;
   const { handlers, state } = harness({

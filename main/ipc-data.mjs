@@ -2,7 +2,7 @@
 export function registerDataIpc({
   ipcMain, assertWritable, getTasks, setTasks, getLogs, setLogs,
   getSettings, setSettings, saveTasks, saveLogs,
-  persistSettingsStrict, applyAllSettings, getSyncBridge, onDataChanged
+  persistSettingsStrict, applyAllSettings, getSyncBridge, onDataChanged, onSettingsSaved
 }) {
   ipcMain.handle('tasks:load', function () {
     return getTasks();
@@ -59,6 +59,7 @@ export function registerDataIpc({
       throw err;
     }
     applyAllSettings();
+    if (onSettingsSaved) onSettingsSaved();
     const bridge = getSyncBridge();
     if (bridge) bridge.markDirty('prefs');
     return getSettings();

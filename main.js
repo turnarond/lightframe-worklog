@@ -43,6 +43,8 @@ const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
 const { createConflictService } = require('./main/conflicts.mjs');
 const { createFocusRuntime } = require('./main/focusRuntime.mjs');
 const { createQuickAddWindow } = require('./main/quickAddWindow.mjs');
+const { createWeather } = require('./main/weather.mjs');
+const { registerWeatherIpc } = require('./main/ipc-weather.mjs');
 
 // v2.6 自动更新：electron-updater 为可选依赖，未安装时优雅降级（检查更新走占位提示）
 let autoUpdater = null;
@@ -109,6 +111,7 @@ let settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 let tasksCache = [];
 let logsCache = {};
 let ready = false;
+const weather = createWeather({ getSettings: () => settings });
 
 // ---------- 工具函数 ----------
 function loadIcon() {
@@ -211,6 +214,13 @@ function sendToMain(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+// 天气：设置变更或启动后后台刷新，完成后广播主窗口（窗口未就绪时丢弃，渲染层初始化会 weather:get）
+function refreshWeather() {
+  weather.invalidate();
+  weather.refresh().then(function () { sendToMain('weather:state', weather.getState()); },
+    function (err) { console.warn('[weather] 刷新失败：', err && err.message); });
 }
 
 // ---------- 速记框 ----------
@@ -474,7 +484,8 @@ function registerIpc() {
     persistSettingsStrict: persistSettingsStrict,
     applyAllSettings: applyAllSettings,
     getSyncBridge: () => syncBridge,
-    onDataChanged: refreshTrayStatus
+    onDataChanged: refreshTrayStatus,
+    onSettingsSaved: refreshWeather
   });
 
   // 使用度 IPC（usage:*）与收起态日终条去重见 main/ipc-engagement.mjs
@@ -546,6 +557,9 @@ function registerIpc() {
     getWorkArea: () => screen.getPrimaryDisplay().workAreaSize,
     persistSettings: persistSettings
   });
+
+  // 天气 IPC（weather:*）见 main/ipc-weather.mjs
+  registerWeatherIpc({ ipcMain: ipcMain, weather: weather });
 
   // 应用类 IPC（data:status / app:*）见 main/ipc-app.mjs
   registerAppIpc({
@@ -676,6 +690,7 @@ async function bootstrap() {
   }
   initTray();
   applyAllSettings();
+  refreshWeather();
 
   setTimeout(reminders.check, 5000);
   reminderTimer = setInterval(reminders.check, REMINDER_INTERVAL);
