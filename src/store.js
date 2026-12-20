@@ -30,10 +30,11 @@ const DEFAULT_SETTINGS = {
     rect: null,
     scale: 1
   },
-  focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true }
+  focus: { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true },
+  weather: { enabled: false, city: '', lat: null, lon: null }
 };
 
-const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture', 'focus'];
+const NESTED_SETTINGS = ['lastReminded', 'weeklyPlans', 'widget', 'backup', 'capture', 'focus', 'weather'];
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const USAGE_EVENTS = ['open', 'capture', 'completion', 'daily-close', 'nudge-sent', 'nudge-snooze'];

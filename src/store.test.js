@@ -604,3 +604,12 @@ test('设置 store: 存储部分字段 focus 仍逐字段补齐', async () => {
   assert.equal(loaded.focus.longBreakEvery, S.DEFAULT_SETTINGS.focus.longBreakEvery);
   assert.equal(loaded.focus.sound, S.DEFAULT_SETTINGS.focus.sound);
 });
+
+test('DEFAULT_SETTINGS 包含天气配置且默认关闭', async () => {
+  assert.deepEqual(S.DEFAULT_SETTINGS.weather, { enabled: false, city: '', lat: null, lon: null });
+  const file = path.join(tmpDir(), 'settings.json');
+  writeRaw(file, JSON.stringify({ weather: { enabled: true } }));
+  const loaded = await S.createSettingsStore(file).load();
+  assert.equal(loaded.weather.enabled, true);
+  assert.equal(loaded.weather.city, '');
+});
