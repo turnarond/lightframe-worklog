@@ -206,6 +206,20 @@ test('天气设置：解析失败不改原配置、不持久化', async () => {
   assert.ok(!h.calls.includes('persist'));
 });
 
+test('天气设置：解析异常提示服务不可用、不改原配置', async () => {
+  const h = make({ geocode: async () => { throw new Error('ipc down'); } });
+  h.state.settings.weather = { enabled: true, city: '上海', lat: 31.2, lon: 121.5 };
+  h.view.renderSettings();
+
+  h.D['set-weather-city'].value = '武汉';
+  await h.D['set-weather-save'].onclick();
+  assert.equal(h.state.settings.weather.city, '上海');
+  assert.equal(h.state.settings.weather.lat, 31.2);
+  assert.equal(h.state.settings.weather.lon, 121.5);
+  assert.ok(!h.calls.includes('persist'));
+  assert.match(h.toasts[h.toasts.length - 1], /天气服务不可用/);
+});
+
 test('天气设置：开关写回并持久化、触发刷新', async () => {
   let refreshed = 0;
   const h = make({ refreshWeather: async () => { refreshed += 1; } });

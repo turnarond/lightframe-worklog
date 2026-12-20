@@ -130,7 +130,13 @@ export function createSettingsView(deps) {
       showToast('请输入城市名', 'error');
       return;
     }
-    const res = await geocode(city);
+    let res;
+    try {
+      res = await geocode(city);
+    } catch (_) {
+      showToast('天气服务不可用', 'error');
+      return;
+    }
     if (!res || !res.ok) {
       showToast(res && res.error === 'network' ? '天气服务不可用' : '找不到该城市', 'error');
       return;
