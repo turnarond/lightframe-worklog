@@ -21,8 +21,6 @@ export function createWeatherView({ getD }) {
     btn.hidden = false;
     btn.textContent = data.icon + ' ' + data.tempC + '°';
     if (detail) {
-      // 新状态到达时详情回到收起态：详情里的「更新于」会过期，点击按钮再展开。
-      detail.hidden = true;
       const high = data.highC === null ? '—' : data.highC;
       const low = data.lowC === null ? '—' : data.lowC;
       detail.textContent = data.text + ' · 体感 ' + data.feelsC + '° · 今日 ' + low + '°~' + high +
