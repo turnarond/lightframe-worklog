@@ -75,6 +75,19 @@ contextBridge.exposeInMainWorld('api', {
     }
   },
 
+  // 天气挂件
+  weather: {
+    get: function () { return ipcRenderer.invoke('weather:get'); },
+    refresh: function () { return ipcRenderer.invoke('weather:refresh'); },
+    geocode: function (city) { return ipcRenderer.invoke('weather:geocode', { city: city }); },
+    onState: function (cb) {
+      if (typeof cb !== 'function') return function () {};
+      const handler = function (_e, payload) { cb(payload); };
+      ipcRenderer.on('weather:state', handler);
+      return function () { ipcRenderer.removeListener('weather:state', handler); };
+    }
+  },
+
   // 应用动作
   copyText: function (text) { return ipcRenderer.invoke('app:copy', text); },
   readClipboardText: function () { return ipcRenderer.invoke('app:readClipboardText'); },
