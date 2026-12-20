@@ -1,0 +1,89 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createWeather, parseForecast, describeCode } = require('../main/weather.mjs');
+
+const FORECAST = {
+  current: { temperature_2m: 12.4, apparent_temperature: 10.6, weather_code: 3, wind_speed_10m: 6.2 },
+  daily: { temperature_2m_max: [15.2], temperature_2m_min: [7.8] }
+};
+
+function harness(over) {
+  let now = 1000000;
+  const calls = [];
+  const settings = Object.assign({ weather: { enabled: true, city: '上海', lat: 31.2, lon: 121.5 } }, over || {});
+  const weather = createWeather({
+    getSettings: () => settings,
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.includes('geocoding')) return { ok: true, json: async () => ({ results: [{ name: '上海', latitude: 31.2, longitude: 121.5, country: '中国' }] }) };
+      return { ok: true, json: async () => FORECAST };
+    },
+    now: () => now
+  });
+  return { weather, settings, calls, advance(ms) { now += ms; } };
+}
+
+test('describeCode: 已知码与未知码', () => {
+  assert.equal(describeCode(0).text, '晴');
+  assert.equal(describeCode(999).text, '未知');
+});
+
+test('parseForecast: 解析与缺字段', () => {
+  const d = parseForecast(FORECAST);
+  assert.equal(d.tempC, 12);
+  assert.equal(d.highC, 15);
+  assert.equal(d.lowC, 8);
+  assert.equal(d.text, '阴');
+  assert.equal(parseForecast({}), null);
+});
+
+test('关闭时不发任何请求', async () => {
+  const h = harness({ weather: { enabled: false, city: '上海', lat: 31.2, lon: 121.5 } });
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 0);
+});
+
+test('缓存 30 分钟：期间不重复请求', async () => {
+  const h = harness();
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 1);
+  h.advance(29 * 60000);
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 1);
+  h.advance(2 * 60000);
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 2);
+});
+
+test('失败保留旧值并标记 stale，60 秒内不重试', async () => {
+  let fail = false;
+  let now = 0;
+  const calls = [];
+  const weather = createWeather({
+    getSettings: () => ({ weather: { enabled: true, city: '上海', lat: 31.2, lon: 121.5 } }),
+    fetchImpl: async () => {
+      calls.push(1);
+      if (fail) throw new Error('network');
+      return { ok: true, json: async () => FORECAST };
+    },
+    now: () => now
+  });
+  await weather.refresh();
+  fail = true;
+  now += 31 * 60000;
+  const s = await weather.refresh();
+  assert.equal(s.data.tempC, 12, '保留旧值');
+  assert.equal(s.stale, true);
+  await weather.refresh();
+  assert.equal(calls.length, 2, '60 秒内不重试');
+});
+
+test('geocode: 成功 / 找不到 / 网络失败', async () => {
+  const h = harness();
+  assert.deepEqual(await h.weather.geocode('上海'), { ok: true, name: '上海', lat: 31.2, lon: 121.5, country: '中国' });
+  const none = createWeather({ getSettings: () => ({}), fetchImpl: async () => ({ ok: true, json: async () => ({}) }), now: () => 0 });
+  assert.deepEqual(await none.geocode('不存在'), { ok: false, error: 'not-found' });
+  const down = createWeather({ getSettings: () => ({}), fetchImpl: async () => { throw new Error('x'); }, now: () => 0 });
+  assert.deepEqual(await down.geocode('上海'), { ok: false, error: 'network' });
+});
