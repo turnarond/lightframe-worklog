@@ -108,6 +108,33 @@ test('坐标缺失（null）时不发请求', async () => {
   assert.equal(h.calls.length, 0);
 });
 
+test('refreshIfChanged: 配置未变时不失效也不请求', async () => {
+  const h = harness();
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 1);
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 1, '签名未变不重复请求');
+  await h.weather.refresh();
+  assert.equal(h.calls.length, 1, '缓存未被失效（TTL 内仍不请求）');
+});
+
+test('refreshIfChanged: 开关或城市变化时失效并请求', async () => {
+  const h = harness();
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 1);
+  h.settings.weather.city = '北京';
+  h.settings.weather.lat = 39.9;
+  h.settings.weather.lon = 116.4;
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 2, '城市变化后重新请求');
+  h.settings.weather.enabled = false;
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 2, '关闭后不请求');
+  h.settings.weather.enabled = true;
+  await h.weather.refreshIfChanged();
+  assert.equal(h.calls.length, 3, '重新开启后请求');
+});
+
 test('geocode: 成功 / 找不到 / 网络失败', async () => {
   const h = harness();
   assert.deepEqual(await h.weather.geocode('上海'), { ok: true, name: '上海', lat: 31.2, lon: 121.5, country: '中国' });

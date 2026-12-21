@@ -216,10 +216,9 @@ function sendToMain(channel, payload) {
   }
 }
 
-// 天气：设置变更或启动后后台刷新，完成后广播主窗口（窗口未就绪时丢弃，渲染层初始化会 weather:get）
+// 天气：开关/城市变更或启动后后台刷新，完成后广播主窗口（窗口未就绪时丢弃，渲染层初始化会 weather:get）
 function refreshWeather() {
-  weather.invalidate();
-  weather.refresh().then(function () { sendToMain('weather:state', weather.getState()); },
+  weather.refreshIfChanged().then(function () { sendToMain('weather:state', weather.getState()); },
     function (err) { console.warn('[weather] 刷新失败：', err && err.message); });
 }
 

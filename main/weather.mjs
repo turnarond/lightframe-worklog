@@ -45,6 +45,7 @@ export function createWeather(deps) {
   const doFetch = fetchImpl || function (url, opts) { return fetch(url, opts); };
   let cache = null;
   let failedAt = 0;
+  let lastConfigKey = null;
 
   function settings() { return (getSettings() || {}).weather || {}; }
 
@@ -110,5 +111,19 @@ export function createWeather(deps) {
 
   function invalidate() { cache = null; failedAt = 0; }
 
-  return { getState, refresh, geocode, invalidate };
+  // 仅在天气配置（开关/城市/坐标）变化时失效并刷新；普通设置保存不触网。
+  function configKey() {
+    const s = settings();
+    return [s.enabled ? 1 : 0, s.city || '', s.lat == null ? '' : s.lat, s.lon == null ? '' : s.lon].join('|');
+  }
+
+  async function refreshIfChanged() {
+    const key = configKey();
+    if (key === lastConfigKey) return getState();
+    lastConfigKey = key;
+    invalidate();
+    return refresh();
+  }
+
+  return { getState, refresh, refreshIfChanged, geocode, invalidate };
 }
