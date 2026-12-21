@@ -55,7 +55,7 @@ export function createDomUtils(deps) {
       'daily-copy', 'daily-hint',
       'weekly-prev', 'weekly-next', 'weekly-this', 'weekly-label', 'weekly-total',
       'weekly-completed', 'weekly-progress', 'weekly-issues', 'weekly-plan',
-      'weekly-overview', 'weekly-ai', 'weekly-copy', 'weekly-hint',
+      'weekly-overview', 'weekly-focus', 'weekly-ai', 'weekly-copy', 'weekly-hint',
       'settings-modal', 'settings-close', 'settings-backdrop', 'settings-title',
       'cat-chips', 'cat-input', 'cat-add',
       'task-editor', 'te-title', 'te-category', 'te-priority', 'te-date', 'te-details',

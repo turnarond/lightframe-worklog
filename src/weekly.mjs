@@ -1,4 +1,6 @@
 // 周报渲染与计划保存（Phase 2 切片）：依赖注入工厂，逻辑可单测。
+import { buildFocusSection, formatFocusSection } from './focusStats.mjs';
+
 export function createWeekly({
   getState, getD, RP, TM, el, clear, mmdd, persistSettings, copyText,
   showToast, setSaveHint, document: doc, setTimeout: schedule, clearTimeout: cancel, consoleError
@@ -8,6 +10,19 @@ export function createWeekly({
   const logError = consoleError || ((...a) => console.error(...a));
   let weeklyTimer = null;
   let weeklyDirty = false;
+
+  function focusText() {
+    const state = getState();
+    return formatFocusSection(buildFocusSection(state.focusSessions || [], state.weekStart));
+  }
+
+  function renderFocusSection() {
+    const node = getD()['weekly-focus'];
+    if (!node) return;
+    const text = focusText();
+    node.hidden = !text;
+    node.textContent = text;
+  }
 
   function renderWeekly() {
     const state = getState();
@@ -90,6 +105,8 @@ export function createWeekly({
         overview.appendChild(row);
       });
     }
+
+    renderFocusSection();
   }
 
   function scheduleWeeklyPlanSave() {
@@ -135,7 +152,9 @@ export function createWeekly({
       const override = typeof plans[key] === 'string' ? plans[key] : '';
       const data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
       const summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
-      await copyText(summary + '\n\n' + RP.formatWeekly(data), '已复制周报');
+      const text = summary + '\n\n' + RP.formatWeekly(data);
+      const focus = focusText();
+      await copyText(focus ? text + '\n\n' + focus : text, '已复制周报');
     } catch (err) {
       logError('[光影] 生成周报失败', err);
       showToast('生成周报失败', 'error');

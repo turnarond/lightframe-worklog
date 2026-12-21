@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const W = require('./weekly.mjs');
 
 function fakeNode() {
-  return { textContent: '', value: '', children: [], style: {}, appendChild(c) { this.children.push(c); } };
+  return { textContent: '', value: '', hidden: false, children: [], style: {}, appendChild(c) { this.children.push(c); } };
 }
 
 function harness(overrides) {
   const nodes = {};
   ['weekly-label', 'weekly-total', 'weekly-ai', 'weekly-completed', 'weekly-progress',
-    'weekly-issues', 'weekly-plan', 'weekly-overview', 'weekly-hint'].forEach((k) => { nodes[k] = fakeNode(); });
+    'weekly-issues', 'weekly-plan', 'weekly-overview', 'weekly-focus', 'weekly-hint'].forEach((k) => { nodes[k] = fakeNode(); });
   const state = {
     tasks: [], logs: {}, weekStart: '2026-12-07',
     settings: { weeklyPlans: {} }
@@ -123,4 +123,31 @@ test('copyWeekly: 生成摘要并复制', async () => {
   assert.equal(h.copies.length, 1);
   assert.match(h.copies[0].t, /周的 AI 摘要/);
   assert.equal(h.copies[0].ok, '已复制周报');
+});
+
+test('renderWeekly: 有专注会话时渲染专注小节，无数据时隐藏', () => {
+  const h = harness();
+  h.state.weekStart = '2026-12-14';
+  h.state.focusSessions = [
+    { taskId: 'a', taskTitle: '写代码', endedAt: new Date(2026, 11, 14, 9).getTime(), durationMs: 1500000 }
+  ];
+  h.mod.renderWeekly();
+  assert.equal(h.nodes['weekly-focus'].hidden, false);
+  assert.match(h.nodes['weekly-focus'].textContent, /专注 25 分钟/);
+  assert.match(h.nodes['weekly-focus'].textContent, /写代码 25′/);
+
+  h.state.focusSessions = [];
+  h.mod.renderWeekly();
+  assert.equal(h.nodes['weekly-focus'].hidden, true);
+});
+
+test('copyWeekly: 专注小节与界面同口径', async () => {
+  const h = harness();
+  h.state.weekStart = '2026-12-14';
+  h.state.focusSessions = [
+    { taskId: null, taskTitle: '', endedAt: new Date(2026, 11, 15, 9).getTime(), durationMs: 600000 }
+  ];
+  await h.mod.copyWeekly();
+  assert.match(h.copies.at(-1).t, /专注 10 分钟/);
+  assert.match(h.copies.at(-1).t, /未关联任务 10′/);
 });
