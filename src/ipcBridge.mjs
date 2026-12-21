@@ -53,7 +53,14 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
     return focus.onCompleted(cb);
   }
 
+  // 读取专注会话列表：桥缺失时返回空数组（周报统计按空集渲染）
+  function getFocusSessions() {
+    const focus = bridge && bridge.focus;
+    if (!focus || typeof focus.getSessions !== 'function') return Promise.resolve([]);
+    return focus.getSessions();
+  }
+
   return Object.assign({}, bridge, {
-    apiCall, writeApi, copyText, openFocusWindow, onFocusCompleted
+    apiCall, writeApi, copyText, openFocusWindow, onFocusCompleted, getFocusSessions
   });
 }

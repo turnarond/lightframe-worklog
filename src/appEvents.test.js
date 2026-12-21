@@ -105,6 +105,28 @@ test('天气：初始状态渲染、广播更新与点击切换详情', async ()
   assert.equal(h.nodes['head-weather'].textContent, '🌧 9°');
 });
 
+test('subscribeBridge: 启动与专注结束都刷新会话缓存并重绘周报', async () => {
+  const state = { settings: {}, tab: 'weekly' };
+  const calls = [];
+  const h = harness({
+    state,
+    appendProgressLine: () => Promise.resolve(true),
+    renderWeekly: () => { calls.push('renderWeekly'); }
+  });
+  const sessions = [{ id: 'a', endedAt: 1, durationMs: 60000 }];
+  let focusHandler = null;
+  h.bridge.getFocusSessions = async () => sessions;
+  h.bridge.onFocusCompleted = (cb) => { focusHandler = cb; };
+  h.mod.subscribeBridge();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(state.focusSessions, sessions);
+  assert.ok(calls.filter((c) => c === 'renderWeekly').length >= 1);
+  h.bridge.getFocusSessions = async () => sessions.concat([{ id: 'b', endedAt: 2, durationMs: 1 }]);
+  focusHandler({ durationMs: 1 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(state.focusSessions.length, 2);
+});
+
 test('subscribeBridge: 写专注日报失败只告警不抛出', async () => {
   const warns = [];
   const origWarn = console.warn;

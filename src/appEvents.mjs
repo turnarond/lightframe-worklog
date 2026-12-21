@@ -462,6 +462,17 @@ export function createAppEvents({
 
   /* ============ 启动 ============ */
 
+  // 专注会话缓存：写入 state.focusSessions，周报页停留时顺带重绘
+  async function refreshFocusSessions() {
+    if (typeof bridge.getFocusSessions !== 'function') return;
+    try {
+      const list = await bridge.getFocusSessions();
+      state.focusSessions = Array.isArray(list) ? list : [];
+      if (state.tab === 'weekly') renderWeekly();
+    } catch (err) {
+      console.warn('[光影] 读取专注会话失败', err);
+    }
+  }
 
   function subscribeBridge() {
     if (typeof bridge.onSyncStatus === 'function') {
@@ -553,8 +564,12 @@ export function createAppEvents({
         const mins = Math.max(1, Math.round((p.durationMs || 0) / 60000));
         const line = '· 专注 ' + mins + ' 分钟' + (p.taskTitle ? '：' + p.taskTitle : '');
         appendProgressLine(line).catch(function (err) { console.warn('[光影] 写专注日报失败', err); });
+        refreshFocusSessions();
       });
     }
+
+    // 启动时先拉一次会话缓存（周报专注统计依赖 state.focusSessions）
+    refreshFocusSessions();
   }
 
   return { bindEvents, subscribeBridge };
