@@ -44,6 +44,17 @@ test('专注结束：记录会话、广播完成、通知并停在休息段', as
   assert.equal(snap.phase, 'paused');
 });
 
+test('listSessions 返回存储中的会话', async () => {
+  const sessions = [{ id: 'a', endedAt: 1, durationMs: 2 }];
+  const focus = createFocus({
+    getSettings: () => ({}),
+    focusStore: { load: async () => ({ sessions }), append: async () => 1 },
+    notify: () => {}, broadcast: () => {}, now: () => 0,
+    timers: { setInterval: () => 1, clearInterval: () => {} }
+  });
+  assert.deepEqual(await focus.listSessions(), sessions);
+});
+
 test('summary 汇总今日与本周专注时长', async () => {
   const now = new Date('2026-12-18T10:00:00').getTime();
   const today = new Date('2026-12-18T09:00:00').getTime();

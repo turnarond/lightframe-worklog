@@ -91,5 +91,10 @@ export function createFocus(deps) {
     return { todayMs, weekMs };
   }
 
-  return { start, pause, resume, skip, stop, tick, snapshot, summary };
+  async function listSessions() {
+    const data = await focusStore.load();
+    return (data && data.sessions) || [];
+  }
+
+  return { start, pause, resume, skip, stop, tick, snapshot, summary, listSessions };
 }

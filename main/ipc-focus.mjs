@@ -8,5 +8,6 @@ export function registerFocusIpc({ ipcMain, focus, openFocusWindow, listTasks })
   ipcMain.handle('focus:getState', () => focus.snapshot());
   ipcMain.handle('focus:openWindow', () => { openFocusWindow(); return true; });
   ipcMain.handle('focus:summary', () => focus.summary());
+  ipcMain.handle('focus:listSessions', () => focus.listSessions());
   ipcMain.handle('focus:listTasks', () => listTasks());
 }

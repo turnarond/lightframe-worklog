@@ -11,11 +11,12 @@ test('注册全部 focus 通道并转发到 focus 实例', async () => {
     start: (o) => { calls.push(['start', o]); return { phase: 'focus' }; },
     pause: () => ({ phase: 'paused' }), resume: () => ({ phase: 'focus' }),
     skip: () => ({ phase: 'shortBreak' }), stop: () => ({ phase: 'stopped' }),
-    snapshot: () => ({ phase: 'snap' }), summary: async () => ({ todayMs: 1, weekMs: 2 })
+    snapshot: () => ({ phase: 'snap' }), summary: async () => ({ todayMs: 1, weekMs: 2 }),
+    listSessions: async () => [{ id: 's1' }]
   };
   let opened = 0;
   registerFocusIpc({ ipcMain, focus, openFocusWindow: () => { opened++; }, listTasks: async () => [{ id: 't1', title: '任务一' }] });
-  for (const ch of ['focus:start', 'focus:pause', 'focus:resume', 'focus:skip', 'focus:stop', 'focus:getState', 'focus:openWindow', 'focus:summary', 'focus:listTasks']) {
+  for (const ch of ['focus:start', 'focus:pause', 'focus:resume', 'focus:skip', 'focus:stop', 'focus:getState', 'focus:openWindow', 'focus:summary', 'focus:listTasks', 'focus:listSessions']) {
     assert.equal(typeof handlers[ch], 'function', ch + ' 必须注册');
   }
   assert.deepEqual(await handlers['focus:start']({}, { taskId: 't1' }), { phase: 'focus' });
@@ -30,4 +31,5 @@ test('注册全部 focus 通道并转发到 focus 实例', async () => {
   assert.equal(opened, 1);
   assert.deepEqual(await handlers['focus:summary']({}), { todayMs: 1, weekMs: 2 });
   assert.deepEqual(await handlers['focus:listTasks']({}), [{ id: 't1', title: '任务一' }]);
+  assert.deepEqual(await handlers['focus:listSessions']({}), [{ id: 's1' }]);
 });

@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('api', {
     getState: function () { return ipcRenderer.invoke('focus:getState'); },
     openWindow: function () { return ipcRenderer.invoke('focus:openWindow'); },
     getSummary: function () { return ipcRenderer.invoke('focus:summary'); },
+    getSessions: function () { return ipcRenderer.invoke('focus:listSessions'); },
     listTasks: function () { return ipcRenderer.invoke('focus:listTasks'); },
     onState: function (cb) {
       if (typeof cb !== 'function') return function () {};
