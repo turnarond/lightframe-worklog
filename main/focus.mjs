@@ -34,13 +34,18 @@ export function createFocus(deps) {
   function onEvent(ev) {
     const endedAt = clock();
     if (ev.type === 'focusCompleted') {
+      const completed = { taskId: ev.taskId, taskTitle, durationMs: ev.durationMs, endedAt };
+      // 先落盘再广播：渲染层收到 focus:completed 会立即刷新会话列表，
+      // 若广播早于 append 完成，可能读不到刚结束的会话（周报要等下次刷新才更新）。
       focusStore.append({
         id: newSessionId(endedAt), taskId: ev.taskId, taskTitle,
         startedAt: endedAt - ev.durationMs, endedAt, durationMs: ev.durationMs
       }).catch(function (err) {
         console.error('[光影] 专注会话保存失败', err);
+      }).then(function () {
+        // 成功或失败都广播，保证渲染层仍能收到完成事件。
+        broadcast('focus:completed', completed);
       });
-      broadcast('focus:completed', { taskId: ev.taskId, taskTitle, durationMs: ev.durationMs, endedAt });
       if (notify) notify('专注完成', '休息一下吧');
     } else if (notify) {
       notify('休息结束', '准备好后开始下一段专注');

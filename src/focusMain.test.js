@@ -55,6 +55,26 @@ test('listSessions 返回存储中的会话', async () => {
   assert.deepEqual(await focus.listSessions(), sessions);
 });
 
+test('专注完成广播在会话落盘之后（刷新不会读不到刚结束的会话）', async () => {
+  let resolveAppend;
+  const h = harness({
+    focusStore: {
+      append: () => new Promise((resolve) => { resolveAppend = resolve; }),
+      load: async () => ({ sessions: [] })
+    }
+  });
+  h.focus.start({ taskId: 't1' });
+  h.advance(25 * 60000);
+  h.focus.tick();
+  assert.equal(h.broadcasts.some((b) => b.ch === 'focus:completed'), false,
+    'append 未完成前不得广播 focus:completed');
+  resolveAppend(1);
+  await new Promise((r) => setImmediate(r));
+  const done = h.broadcasts.filter((b) => b.ch === 'focus:completed');
+  assert.equal(done.length, 1, 'append 完成后必须广播 focus:completed');
+  assert.equal(done[0].p.taskId, 't1');
+});
+
 test('summary 汇总今日与本周专注时长', async () => {
   const now = new Date('2026-12-18T10:00:00').getTime();
   const today = new Date('2026-12-18T09:00:00').getTime();
