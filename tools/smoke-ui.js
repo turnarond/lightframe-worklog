@@ -347,6 +347,8 @@ async function main() {
     await sleep(700);
     results['外部跳转周报自动展开并切换'] =
       await ev("!document.getElementById('w-panel').hidden && document.getElementById('tab-weekly').getAttribute('aria-selected') === 'true'");
+    results['周报专注小节默认隐藏'] =
+      await ev("(function(){var n=document.getElementById('weekly-focus');return !!n && n.hidden === true;})()");
     await ev("window.api.openTab('quickadd').then(function () { return true; })");
     await sleep(700);
     results['open-tab quickadd 展开任务页并聚焦速记框'] =
