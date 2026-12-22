@@ -144,10 +144,20 @@ test('renderWidgetCalendar: 迷你月历标记官方假日与调休（含相邻�
   assert.equal(grid.children.length, 5);
   assert.match(grid.children[0].className, /\bmuted\b/);
   assert.match(grid.children[0].className, /\bis-holiday\b/);
+  assert.equal(grid.children[0].title, '休息日');
+  assert.equal(grid.children[0].attrs['aria-label'], '休息日');
   assert.match(grid.children[1].className, /\bis-holiday\b/);
+  assert.equal(grid.children[1].title, '休息日');
+  assert.equal(grid.children[1].attrs['aria-label'], '休息日');
   assert.match(grid.children[2].className, /\bis-makeup\b/);
+  assert.equal(grid.children[2].title, '调休上班日');
+  assert.equal(grid.children[2].attrs['aria-label'], '调休上班日');
   assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
+  assert.doesNotMatch(grid.children[3].title, /休息日|调休上班日/);
+  assert.doesNotMatch(grid.children[3].attrs['aria-label'], /休息日|调休上班日/);
   assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
+  assert.doesNotMatch(grid.children[4].title, /休息日|调休上班日/);
+  assert.doesNotMatch(grid.children[4].attrs['aria-label'], /休息日|调休上班日/);
 });
 
 test('openDatePopover: 日期弹层标记官方假日与调休', () => {
@@ -157,9 +167,19 @@ test('openDatePopover: 日期弹层标记官方假日与调休', () => {
   const grid = pop.children[2]; // head, week, grid, foot
   assert.equal(grid.children.length, 5);
   assert.match(grid.children[0].className, /\bis-holiday\b/);
+  assert.equal(grid.children[0].title, '休息日');
+  assert.equal(grid.children[0].attrs['aria-label'], '休息日');
   assert.match(grid.children[1].className, /\bis-holiday\b/);
+  assert.equal(grid.children[1].title, '休息日');
+  assert.equal(grid.children[1].attrs['aria-label'], '休息日');
   assert.match(grid.children[2].className, /\bis-makeup\b/);
+  assert.equal(grid.children[2].title, '调休上班日');
+  assert.equal(grid.children[2].attrs['aria-label'], '调休上班日');
   assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
+  assert.equal(grid.children[3].title, undefined);
+  assert.equal(grid.children[3].attrs['aria-label'], undefined);
   assert.match(grid.children[4].className, /\bsel\b/);
   assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
+  assert.equal(grid.children[4].title, undefined);
+  assert.equal(grid.children[4].attrs['aria-label'], undefined);
 });

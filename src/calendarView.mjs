@@ -95,8 +95,15 @@ export function createCalendarView(deps) {
       monthCellsMonFirst(vy, vm).forEach(function (cell) {
         const b = el('button', { type: 'button', class: 'dp-day' + (cell.inMonth ? '' : ' muted'), text: String(cell.day) });
         const t = cal.dayType(cell.dateStr);
-        if (t === 'holiday') b.classList.add('is-holiday');
-        else if (t === 'makeup') b.classList.add('is-makeup');
+        if (t === 'holiday') {
+          b.classList.add('is-holiday');
+          b.title = '休息日';
+          b.setAttribute('aria-label', '休息日');
+        } else if (t === 'makeup') {
+          b.classList.add('is-makeup');
+          b.title = '调休上班日';
+          b.setAttribute('aria-label', '调休上班日');
+        }
         if (cell.isToday) b.classList.add('today');
         if (cell.dateStr === currentISO) b.classList.add('sel');
         b.addEventListener('click', function () { onPick(cell.dateStr); closeDatePopover(); });
@@ -204,9 +211,17 @@ export function createCalendarView(deps) {
       if (t === 'holiday') cell.classList.add('is-holiday');
       else if (t === 'makeup') cell.classList.add('is-makeup');
       cell.textContent = o.day;
-      cell.title = '单击查看这一天 · 双击新建任务';
-      cell.setAttribute('aria-label',
-        Number(p[1]) + '月' + Number(p[2]) + '日' + (count ? '，' + count + ' 项待办' : '') + '，双击新建任务');
+      if (t === 'holiday') {
+        cell.title = '休息日';
+        cell.setAttribute('aria-label', '休息日');
+      } else if (t === 'makeup') {
+        cell.title = '调休上班日';
+        cell.setAttribute('aria-label', '调休上班日');
+      } else {
+        cell.title = '单击查看这一天 · 双击新建任务';
+        cell.setAttribute('aria-label',
+          Number(p[1]) + '月' + Number(p[2]) + '日' + (count ? '，' + count + ' 项待办' : '') + '，双击新建任务');
+      }
       if (count) cell.appendChild(el('span', { class: 'w-dot' }));
       cell.addEventListener('click', function () { onWidgetDayClick(dateStr); });
       cell.addEventListener('dblclick', function (event) { event.stopPropagation(); openNewTask(dateStr); });
