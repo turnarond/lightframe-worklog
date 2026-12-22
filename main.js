@@ -543,7 +543,7 @@ function registerIpc() {
     path: path,
     getUserData: () => app.getPath('userData'),
     onDataReplaced: () => (conflictService ? conflictService.clear() : Promise.resolve()),
-    onTrayRefresh: refreshTrayStatus
+    onTrayRefresh: refreshTrayStatus, reloadAlarms: () => alarmRuntime && alarmRuntime.reload()
   });
 
   // 窗口类 IPC（window:* / widget:* / app:open-tab）见 main/ipc-window.mjs

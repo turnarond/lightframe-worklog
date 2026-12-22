@@ -74,6 +74,13 @@ export function createAlarmRuntime(deps) {
 
   async function remove(id) { alarms = alarms.filter(function (a) { return a.id !== id; }); await persist(); }
 
+  // 备份恢复后调用：内存列表与磁盘对齐，避免下一次 persist 用旧值覆盖刚恢复的文件。
+  async function reload() {
+    alarms = (await alarmStore.load()).alarms;
+    broadcastState();
+    return state();
+  }
+
   async function snooze(id, minutes) {
     const a = alarms.find(function (x) { return x.id === id; });
     // 贪睡后必须回到 pending，否则下次 tick 不再触发（spec §7：状态保持 pending）。
@@ -120,6 +127,6 @@ export function createAlarmRuntime(deps) {
     }
   }
 
-  const api = { start, tick, state, add, remove, snooze, resend, dismiss, openWindow: openWindow };
+  const api = { start, tick, state, add, remove, snooze, resend, dismiss, openWindow: openWindow, reload: reload };
   return api;
 }

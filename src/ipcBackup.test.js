@@ -106,6 +106,21 @@ test('backup:restore: 恢复后重载状态、暂停同步、复位 dataBusy', a
   assert.ok(calls.includes('trayRefresh'), '恢复后应刷新托盘状态');
 });
 
+test('backup:restore: 恢复后重载闹钟运行时', async () => {
+  let reloaded = 0;
+  const { handlers } = harness({ reloadAlarms: async () => { reloaded++; } });
+  const r = await handlers['backup:restore']({}, 'b1');
+  assert.equal(r.ok, true);
+  assert.equal(reloaded, 1);
+});
+
+test('backup:import: 导入恢复后重载闹钟运行时', async () => {
+  let reloaded = 0;
+  const { handlers } = harness({ reloadAlarms: async () => { reloaded++; } });
+  await handlers['backup:import']({}, '{}');
+  assert.equal(reloaded, 1);
+});
+
 test('backup:restore: 数据集替换后清空冲突记录', async () => {
   let cleared = 0;
   const { handlers } = harness({ onDataReplaced: async () => { cleared++; } });

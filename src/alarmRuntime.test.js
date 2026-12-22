@@ -115,6 +115,29 @@ test('忽略：标 done、移出待触发、不再通知', async () => {
   assert.equal(h.notes.length, 0);
 });
 
+test('reload: 恢复后内存与文件一致，下一次 persist 不写回旧值', async () => {
+  let stored = [{ id: 'old', message: '旧', at: 1000000 + 60000, advanceMin: 0, status: 'pending', snoozedUntil: 0, firedAt: 0, createdAt: 0 }];
+  const writes = [];
+  const store = {
+    load: async () => ({ version: 1, alarms: stored }),
+    save: async (list) => { writes.push(list.map((a) => a.id)); stored = list; return list.length; }
+  };
+  const broadcasts = [];
+  const h = harness(stored, { alarmStore: store, broadcast: (ch, p) => broadcasts.push({ ch, p }) });
+  await h.runtime.start();
+  assert.equal(h.runtime.state().pending[0].id, 'old');
+  // 模拟备份恢复：磁盘内容被整份替换
+  stored = [{ id: 'new', message: '新', at: 1000000 + 120000, advanceMin: 0, status: 'pending', snoozedUntil: 0, firedAt: 0, createdAt: 0 }];
+  await h.runtime.reload();
+  assert.equal(h.runtime.state().pending[0].id, 'new');
+  assert.ok(broadcasts.some((b) => b.ch === 'alarms:state' && b.p.pending.some((a) => a.id === 'new')), 'reload 后应广播新状态');
+  // 下一次持久化不得把旧值写回
+  await h.runtime.add({ message: '追加', at: 1000000 + 180000, advanceMin: 0 });
+  const lastWrite = writes[writes.length - 1];
+  assert.ok(lastWrite.includes('new'));
+  assert.ok(!lastWrite.includes('old'), '旧内存值不得覆盖恢复后的文件');
+});
+
 // 最小假 BrowserWindow：记录选项、事件处理器与发往渲染层的消息。
 function fakeWindowHarness() {
   const created = [];
