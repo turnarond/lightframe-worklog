@@ -90,8 +90,7 @@ export function createHolidayCalendar(settings) {
     if (!isValidDateStr(dateStr)) return null;
     for (let i = 1; i <= SEARCH_DAYS; i++) {
       const d = addDays(dateStr, i);
-      const t = dayType(d);
-      if (t === 'makeup' || t === 'normal') return { date: d, daysAhead: i };
+      if (isWorkday(d)) return { date: d, daysAhead: i };
     }
     return null;
   }
