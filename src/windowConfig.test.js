@@ -73,6 +73,23 @@ test('buildFocusOptions: 尺寸固定、可拖动、沙箱与背景色', () => {
   assert.equal(opts.webPreferences.sandbox, false);
 });
 
+test('buildAlarmOptions: 闹钟小窗 360×420、无边框置顶、隐藏启动与安全配置', () => {
+  const o = W.buildAlarmOptions({ iconPath: 'ICON', preloadPath: 'PRELOAD' });
+  assert.deepEqual(W.ALARM_SIZE, { width: 360, height: 420 });
+  assert.equal(o.width, 360);
+  assert.equal(o.height, 420);
+  assert.equal(o.frame, false);
+  assert.equal(o.alwaysOnTop, true);
+  assert.equal(o.skipTaskbar, true);
+  assert.equal(o.show, false);
+  assert.equal(o.resizable, false);
+  assert.equal(o.icon, 'ICON');
+  assert.equal(o.webPreferences.preload, 'PRELOAD');
+  assert.equal(o.webPreferences.contextIsolation, true);
+  assert.equal(o.webPreferences.nodeIntegration, false);
+  assert.equal(o.webPreferences.sandbox, false);
+});
+
 test('clampWidgetHeight: 钳制到 360–820', () => {
   assert.equal(W.clampWidgetHeight(500), 500);
   assert.equal(W.clampWidgetHeight(100), 360);

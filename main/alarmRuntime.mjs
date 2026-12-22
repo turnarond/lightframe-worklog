@@ -1,6 +1,7 @@
-// alarmRuntime.mjs —— 闹钟调度：定时器、通知、错过检测与 alarms.json。
+// alarmRuntime.mjs —— 闹钟调度与小窗：定时器、通知、错过检测、alarms.json 与窗口生命周期。
 import { dueAlarms, missedAlarms, snooze as snoozeAlarm, normalizeAlarms, formatFireBody } from '../src/alarmEngine.mjs';
 import { registerAlarmsIpc } from './ipc-alarms.mjs';
+import { buildAlarmOptions } from './window.mjs';
 
 const TICK_MS = 30000;
 
@@ -11,11 +12,19 @@ export function createAlarmRuntime(deps) {
   const clock = deps.now || function () { return Date.now(); };
   const setT = (deps.timers && deps.timers.setInterval) || setInterval;
   let alarms = [];
+  let alarmWindow = null;
+
+  // 状态同时推给主挂件与闹钟小窗（窗口不存在时跳过）。
+  function broadcastState() {
+    const s = state();
+    broadcast('alarms:state', s);
+    if (alarmWindow && !alarmWindow.isDestroyed()) alarmWindow.webContents.send('alarms:state', s);
+  }
 
   async function persist() {
     alarms = normalizeAlarms(alarms);
     await alarmStore.save(alarms);
-    broadcast('alarms:state', state());
+    broadcastState();
   }
 
   function state() {
@@ -82,6 +91,35 @@ export function createAlarmRuntime(deps) {
     if (a) { a.status = 'done'; a.firedAt = clock(); await persist(); }
   }
 
-  const api = { start, tick, state, add, remove, snooze, resend, dismiss, openWindow: function () { if (deps.openWindow) deps.openWindow(); } };
+  // 闹钟小窗：仿专注小窗，关闭 = 隐藏，只有真正退出应用时才销毁。
+  function openWindow() {
+    if (deps.openWindow) { deps.openWindow(); return; }
+    if (!deps.BrowserWindow) return;
+    if (!alarmWindow || alarmWindow.isDestroyed()) {
+      alarmWindow = new deps.BrowserWindow(buildAlarmOptions({
+        iconPath: deps.iconPath,
+        preloadPath: deps.path.join(deps.baseDir, 'preload.js')
+      }));
+      alarmWindow.loadFile('alarm.html');
+      alarmWindow.webContents.on('will-navigate', function (event) { event.preventDefault(); });
+      alarmWindow.setMenu(null);
+      alarmWindow.once('ready-to-show', function () {
+        if (!alarmWindow || alarmWindow.isDestroyed()) return;
+        alarmWindow.center();
+        alarmWindow.show();
+        alarmWindow.focus();
+      });
+      alarmWindow.on('close', function (event) {
+        if (!(deps.app && deps.app.isQuitting) && alarmWindow) { event.preventDefault(); alarmWindow.hide(); }
+      });
+      alarmWindow.on('closed', function () { alarmWindow = null; });
+    } else {
+      if (alarmWindow.isMinimized()) alarmWindow.restore();
+      alarmWindow.show();
+      alarmWindow.focus();
+    }
+  }
+
+  const api = { start, tick, state, add, remove, snooze, resend, dismiss, openWindow: openWindow };
   return api;
 }

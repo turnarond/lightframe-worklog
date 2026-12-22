@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; script-src 'self' 'unsafe-inline'" />
+  <title>闹钟</title>
+  <link rel="stylesheet" href="src/styles/alarm.css" />
+</head>
+<body>
+  <header class="alarm-head">闹钟</header>
+  <form id="alarm-form" class="alarm-form">
+    <input type="date" id="alarm-date" required />
+    <input type="time" id="alarm-time" required />
+    <select id="alarm-advance">
+      <option value="0">不提前</option><option value="5">提前 5 分钟</option>
+      <option value="10">提前 10 分钟</option><option value="15">提前 15 分钟</option><option value="30">提前 30 分钟</option>
+    </select>
+    <input type="text" id="alarm-message" maxlength="60" placeholder="提醒什么事，如：抢票" required />
+    <button id="alarm-add" type="submit">添加</button>
+  </form>
+  <div id="alarm-status" class="alarm-status" role="status" aria-live="polite"></div>
+  <section id="alarm-missed" class="alarm-section" hidden><h3>错过的闹钟</h3><ul id="alarm-missed-list"></ul></section>
+  <section class="alarm-section"><h3>待触发</h3><ul id="alarm-pending-list"></ul></section>
+  <section class="alarm-section"><h3>最近历史</h3><ul id="alarm-history-list"></ul></section>
+  <script type="module">
+    import { createAlarmView } from './src/alarmView.mjs';
+    const view = createAlarmView({ getD: () => document, bridge: window.api.alarms, document });
+    window.addEventListener('DOMContentLoaded', () => view.init());
+  </script>
+</body>
+</html>

@@ -68,6 +68,29 @@ export function buildQuickAddOptions({ iconPath, preloadPath }) {
 
 export const FOCUS_SIZE = { width: 320, height: 220 };
 
+export const ALARM_SIZE = { width: 360, height: 420 };
+
+export function buildAlarmOptions({ iconPath, preloadPath }) {
+  return {
+    width: ALARM_SIZE.width,
+    height: ALARM_SIZE.height,
+    frame: false,
+    resizable: false,
+    movable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    backgroundColor: '#f3ece0',
+    icon: iconPath,
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  };
+}
+
 export function buildFocusOptions({ iconPath, preloadPath }) {
   return {
     width: FOCUS_SIZE.width,

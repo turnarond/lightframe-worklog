@@ -49,6 +49,7 @@
       "index.html",
       "quick-add.html",
       "focus.html",
+      "alarm.html",
       "src/**/*",
       "!src/**/*.test.js",
       "assets/**/*"

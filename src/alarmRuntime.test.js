@@ -114,3 +114,93 @@ test('忽略：标 done、移出待触发、不再通知', async () => {
   await h.runtime.tick();
   assert.equal(h.notes.length, 0);
 });
+
+// 最小假 BrowserWindow：记录选项、事件处理器与发往渲染层的消息。
+function fakeWindowHarness() {
+  const created = [];
+  class FakeWindow {
+    constructor(options) {
+      this.options = options;
+      this.handlers = {};
+      this.destroyed = false;
+      this.shown = false;
+      this.webContents = {
+        sent: [],
+        on: (type, fn) => { this.handlers['wc:' + type] = fn; },
+        send: (ch, p) => { this.webContents.sent.push([ch, p]); }
+      };
+      created.push(this);
+    }
+    loadFile(f) { this.loaded = f; }
+    setMenu(m) { this.menu = m; }
+    once(type, fn) { this.handlers[type] = fn; }
+    on(type, fn) { this.handlers[type] = fn; }
+    isDestroyed() { return this.destroyed; }
+    isMinimized() { return false; }
+    restore() {}
+    center() { this.centered = true; }
+    show() { this.shown = true; }
+    hide() { this.shown = false; }
+    focus() { this.focused = true; }
+    close() {
+      const event = { prevented: false, preventDefault() { this.prevented = true; } };
+      this.handlers.close(event);
+      return event;
+    }
+    destroy() { this.destroyed = true; if (this.handlers.closed) this.handlers.closed(); }
+  }
+  return { created, FakeWindow };
+}
+
+function windowDeps(extra) {
+  const fw = fakeWindowHarness();
+  const app = { isQuitting: false };
+  return Object.assign({
+    created: fw.created,
+    app,
+    overrides: {
+      BrowserWindow: fw.FakeWindow,
+      app,
+      path: { join: (a, b) => a + '/' + b },
+      baseDir: 'BASE',
+      iconPath: 'ICON'
+    }
+  }, extra);
+}
+
+test('openWindow: 创建并复用小窗，关闭时隐藏，退出时放行，closed 后重建', () => {
+  const w = windowDeps();
+  const h = harness([], w.overrides);
+  h.runtime.openWindow();
+  assert.equal(w.created.length, 1);
+  assert.equal(w.created[0].loaded, 'alarm.html');
+  assert.equal(w.created[0].options.width, 360);
+  assert.equal(w.created[0].options.height, 420);
+  assert.equal(w.created[0].options.webPreferences.preload, 'BASE/preload.js');
+  assert.equal(w.created[0].shown, false, 'ready-to-show 之前不显示');
+  w.created[0].handlers['ready-to-show']();
+  assert.equal(w.created[0].shown, true);
+
+  h.runtime.openWindow();
+  assert.equal(w.created.length, 1, '复用已有窗口');
+
+  const e1 = w.created[0].close();
+  assert.equal(e1.prevented, true);
+  assert.equal(w.created[0].shown, false, '关闭 = 隐藏');
+
+  w.app.isQuitting = true;
+  const e2 = w.created[0].close();
+  assert.equal(e2.prevented, false, '退出时放行');
+
+  w.created[0].destroy();
+  h.runtime.openWindow();
+  assert.equal(w.created.length, 2, 'closed 后置空并重建');
+});
+
+test('openWindow: 小窗打开时状态广播同时送达小窗', async () => {
+  const w = windowDeps();
+  const h = harness([], w.overrides);
+  h.runtime.openWindow();
+  await h.runtime.add({ message: '抢票', at: 1000000 + 60000, advanceMin: 0 });
+  assert.ok(w.created[0].webContents.sent.some((pair) => pair[0] === 'alarms:state'));
+});

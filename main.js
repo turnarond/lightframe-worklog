@@ -22,7 +22,7 @@ const {
 
 const {
   createTaskStore, createLogStore, createSettingsStore, createSyncMetaStore, createConflictStore,
-  createUsageStore, createFocusStore, defaultSyncMeta, DEFAULT_SETTINGS
+  createUsageStore, createFocusStore, createAlarmStore, defaultSyncMeta, DEFAULT_SETTINGS
 } = require('./src/store.js');
 const { createBackupManager, shouldAutoBackup } = require('./src/backup.js');
 const { createSyncBridge } = require('./src/syncBridge.js');
@@ -42,6 +42,7 @@ const { registerSyncIpc } = require('./main/ipc-sync.mjs');
 const { registerConflictIpc } = require('./main/ipc-conflicts.mjs');
 const { createConflictService } = require('./main/conflicts.mjs');
 const { createFocusRuntime } = require('./main/focusRuntime.mjs');
+const { createAlarmRuntime } = require('./main/alarmRuntime.mjs');
 const { createQuickAddWindow } = require('./main/quickAddWindow.mjs');
 const { createWeather } = require('./main/weather.mjs');
 const { registerWeatherIpc } = require('./main/ipc-weather.mjs');
@@ -90,7 +91,7 @@ app.setAppUserModelId(APP_ID);
 // ---------- 状态 ----------
 let mainWindow = null;
 let quickAddRuntime = null;
-let focusRuntime = null;
+let focusRuntime = null; let alarmRuntime = null;
 let tray = null;
 let reminderTimer = null;
 let morningWarnDate = '';
@@ -231,7 +232,7 @@ function makeTrayMenu(labels) {
     onOpenTab: (tab) => { showMainWindow(); sendToMain('open-tab', tab); },
     onQuit: () => { app.isQuitting = true; app.quit(); },
     onQuickAdd: () => quickAddRuntime.show(),
-    onOpenFocus: () => focusRuntime.showWindow(),
+    onOpenFocus: () => focusRuntime.showWindow(), onOpenAlarm: () => alarmRuntime.openWindow(),
     labels: labels
   }));
 }
@@ -593,7 +594,7 @@ async function bootstrap() {
   stores = {
     tasks: createTaskStore(path.join(userData, 'tasks.json'), { beforeWrite: beforeWrite }),
     logs: createLogStore(path.join(userData, 'dailyLogs.json'), { beforeWrite: beforeWrite }),
-    settings: createSettingsStore(path.join(userData, 'settings.json'), { beforeWrite: beforeWrite })
+    settings: createSettingsStore(path.join(userData, 'settings.json'), { beforeWrite: beforeWrite }), alarms: createAlarmStore(path.join(userData, 'alarms.json'), { beforeWrite: beforeWrite })
   };
   // 使用度独立文件：只记计数与时间，不参与同步、不进自动备份
   usageStore = createUsageStore(path.join(userData, 'usage.json'));
@@ -658,6 +659,7 @@ async function bootstrap() {
     getSettings: () => settings, stores, ipcMain, sendToMain, beep: () => shell.beep()
   });
   focusRuntime.start();
+  alarmRuntime = createAlarmRuntime({ ipcMain: ipcMain, alarmStore: stores.alarms, notify: (title, body) => new Notification({ title: title, body: body }).show(), broadcast: sendToMain, app: app, BrowserWindow: BrowserWindow, path: path, baseDir: __dirname, iconPath: ICON_PATH }); alarmRuntime.start().catch((err) => console.error('[alarms] 启动失败：', err));
   // 速记小窗：窗口生命周期见 main/quickAddWindow.mjs
   quickAddRuntime = createQuickAddWindow({ BrowserWindow, path, baseDir: __dirname, iconPath: ICON_PATH, markUsage });
 
