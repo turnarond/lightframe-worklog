@@ -30,7 +30,7 @@ function harness(overrides) {
   const hints = [];
   const copies = [];
   let persists = 0;
-  const opts = Object.assign({
+  const defaults = {
     getState: () => state, getD: () => nodes, RP: RP, TM: { todayString: () => '2026-12-07' },
     el: (tag, attrs, children) => {
       const n = { tag, attrs, children: children || [], style: {}, appendChild(c) { this.children.push(c); } };
@@ -44,7 +44,9 @@ function harness(overrides) {
     setSaveHint: (n, t, s) => { hints.push({ t, s }); n.textContent = t; },
     document: { activeElement: null },
     setTimeout: (fn) => 1, clearTimeout: () => {}, consoleError: () => {}
-  }, overrides || {});
+  };
+  const opts = Object.assign({}, defaults, overrides || {});
+  if (overrides && overrides.RP) opts.RP = Object.assign({}, defaults.RP, overrides.RP);
   return {
     mod: W.createWeekly(opts), nodes, state, hints, copies,
     getPersists: () => persists, opts
@@ -138,6 +140,31 @@ test('copyWeekly: 生成摘要并复制', async () => {
   assert.match(h.copies[0].t, /周的 AI 摘要/);
   assert.match(h.copies[0].t, /完成 3 项 \/ 工作日 5 天 · 日均 0\.6/);
   assert.equal(h.copies[0].ok, '已复制周报');
+});
+
+test('copyWeekly: 工作日行紧跟合计行、位于数据概览之前', async () => {
+  const h = harness({
+    RP: {
+      formatWeekly: (d) => [
+        '【周报】2026-W50（12/07 – 12/13）',
+        '一、本周完成（共 ' + d.total + ' 项）',
+        '· [工作] 共 1 项',
+        '二、本周进展',
+        '五、数据概览',
+        '完成 ' + d.total + ' 项'
+      ].join('\n')
+    }
+  });
+  await h.mod.copyWeekly();
+  const t = h.copies.at(-1).t;
+  const line = '完成 3 项 / 工作日 5 天 · 日均 0.6';
+  const totalIdx = t.indexOf('一、本周完成');
+  const lineIdx = t.indexOf(line);
+  const overviewIdx = t.indexOf('五、数据概览');
+  assert.ok(totalIdx >= 0, '合计行存在');
+  assert.ok(lineIdx > totalIdx, '工作日行在合计行之后');
+  assert.ok(lineIdx < overviewIdx, '工作日行在数据概览之前');
+  assert.equal(t.split(line).length - 1, 1, '工作日行只出现一次');
 });
 
 test('renderWeekly: 有专注会话时渲染专注小节，无数据时隐藏', () => {

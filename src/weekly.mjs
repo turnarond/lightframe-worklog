@@ -9,6 +9,15 @@ export function workdayLine({ total, workdays }) {
   return '完成 ' + total + ' 项 / 工作日 ' + w + ' 天 · 日均 ' + avg;
 }
 
+// 把工作日行插到「一、本周完成（共 N 项）」合计行之后；找不到合计行时追加到末尾。
+function insertAfterTotal(body, line) {
+  const lines = body.split('\n');
+  const i = lines.findIndex(function (l) { return l.indexOf('一、本周完成') === 0; });
+  if (i < 0) return body + '\n' + line;
+  lines.splice(i + 1, 0, line);
+  return lines.join('\n');
+}
+
 export function createWeekly({
   getState, getD, RP, TM, el, clear, mmdd, persistSettings, copyText,
   showToast, setSaveHint, document: doc, setTimeout: schedule, clearTimeout: cancel, consoleError
@@ -165,8 +174,8 @@ export function createWeekly({
       const data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
       const summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
       const workdays = createHolidayCalendar(state.settings.holidays).workdaysInWeek(state.weekStart);
-      const text = summary + '\n\n' + RP.formatWeekly(data)
-        + '\n' + workdayLine({ total: data.total, workdays: workdays });
+      const line = workdayLine({ total: data.total, workdays: workdays });
+      const text = summary + '\n\n' + insertAfterTotal(RP.formatWeekly(data), line);
       const focus = focusText();
       await copyText(focus ? text + '\n\n' + focus : text, '已复制周报');
     } catch (err) {
