@@ -41,9 +41,15 @@ export function formatCountdown(ms) {
   return (h > 0 ? h + ' 小时 ' : '') + m + ' 分钟后';
 }
 
-export function formatFireBody(alarm) {
+export function formatFireBody(alarm, now) {
   const d = new Date(alarm.at);
   const hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const lead = alarm.advanceMin > 0 ? alarm.advanceMin + ' 分钟后（' + hhmm + '）' : hhmm;
+  let lead;
+  if (Number.isFinite(now)) {
+    const rest = alarm.at - now;
+    lead = (rest > 0 ? Math.ceil(rest / MIN) + ' 分钟后' : '现在') + '（' + hhmm + '）';
+  } else {
+    lead = alarm.advanceMin > 0 ? alarm.advanceMin + ' 分钟后（' + hhmm + '）' : hhmm;
+  }
   return lead + '：' + alarm.message;
 }
