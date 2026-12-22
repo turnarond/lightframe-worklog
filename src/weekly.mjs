@@ -9,6 +9,12 @@ export function workdayLine({ total, workdays }) {
   return '完成 ' + total + ' 项 / 工作日 ' + w + ' 天 · 日均 ' + avg;
 }
 
+// 节假日关闭（enabled=false）时周报完全恢复基线：不显示也不复制工作日行。
+function holidaysEnabled(state) {
+  const h = state.settings && state.settings.holidays;
+  return !(h && h.enabled === false);
+}
+
 // 把工作日行插到「一、本周完成（共 N 项）」合计行之后；找不到合计行时追加到末尾。
 function insertAfterTotal(body, line) {
   const lines = body.split('\n');
@@ -54,10 +60,16 @@ export function createWeekly({
 
     D['weekly-label'].textContent = data.weekKey + ' · ' + data.rangeText;
     D['weekly-total'].textContent = String(data.total);
-    D['weekly-workdays'].textContent = workdayLine({
-      total: data.total,
-      workdays: createHolidayCalendar(state.settings.holidays).workdaysInWeek(start)
-    });
+    if (holidaysEnabled(state)) {
+      D['weekly-workdays'].hidden = false;
+      D['weekly-workdays'].textContent = workdayLine({
+        total: data.total,
+        workdays: createHolidayCalendar(state.settings.holidays).workdaysInWeek(start)
+      });
+    } else {
+      D['weekly-workdays'].hidden = true;
+      D['weekly-workdays'].textContent = '';
+    }
     D['weekly-ai'].textContent = RP.buildWeeklySummary(state.tasks, state.logs, start, override);
 
     const doneBox = D['weekly-completed'];
@@ -173,9 +185,14 @@ export function createWeekly({
       const override = typeof plans[key] === 'string' ? plans[key] : '';
       const data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
       const summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
-      const workdays = createHolidayCalendar(state.settings.holidays).workdaysInWeek(state.weekStart);
-      const line = workdayLine({ total: data.total, workdays: workdays });
-      const text = summary + '\n\n' + insertAfterTotal(RP.formatWeekly(data), line);
+      const body = RP.formatWeekly(data);
+      const line = holidaysEnabled(state)
+        ? workdayLine({
+            total: data.total,
+            workdays: createHolidayCalendar(state.settings.holidays).workdaysInWeek(state.weekStart)
+          })
+        : '';
+      const text = summary + '\n\n' + (line ? insertAfterTotal(body, line) : body);
       const focus = focusText();
       await copyText(focus ? text + '\n\n' + focus : text, '已复制周报');
     } catch (err) {

@@ -78,6 +78,32 @@ test('renderWeekly: 工作日数按节假日设置计算', () => {
   assert.equal(h.nodes['weekly-workdays'].textContent, '完成 3 项 / 工作日 4 天 · 日均 0.8');
 });
 
+test('renderWeekly: 关闭节假日时隐藏工作日行，开启时显示', () => {
+  const off = harness();
+  off.state.settings.holidays = { enabled: false, overrides: [] };
+  off.mod.renderWeekly();
+  assert.equal(off.nodes['weekly-workdays'].hidden, true);
+  assert.equal(off.nodes['weekly-workdays'].textContent, '');
+
+  const on = harness();
+  on.state.settings.holidays = { enabled: true, overrides: [] };
+  on.mod.renderWeekly();
+  assert.equal(on.nodes['weekly-workdays'].hidden, false);
+  assert.equal(on.nodes['weekly-workdays'].textContent, '完成 3 项 / 工作日 5 天 · 日均 0.6');
+});
+
+test('copyWeekly: 关闭节假日时复制文本不含工作日行，开启时含', async () => {
+  const off = harness();
+  off.state.settings.holidays = { enabled: false, overrides: [] };
+  await off.mod.copyWeekly();
+  assert.doesNotMatch(off.copies.at(-1).t, /工作日/);
+
+  const on = harness();
+  on.state.settings.holidays = { enabled: true, overrides: [] };
+  await on.mod.copyWeekly();
+  assert.match(on.copies.at(-1).t, /完成 3 项 \/ 工作日 5 天 · 日均 0\.6/);
+});
+
 test('renderWeekly: 有数据时渲染分组与分布条', () => {
   const h = harness({
     RP: Object.assign({}, require('./weekly.mjs').__testRP || {}, {
