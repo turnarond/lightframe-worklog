@@ -40,7 +40,7 @@ function make(opts) {
       monthGridMon: o.monthCells
         ? () => o.monthCells
         : () => [{ dateStr: '2026-12-01', day: 1, inMonth: true, isToday: false }],
-      countsByDate: () => ({})
+      countsByDate: () => o.counts || {}
     },
     el: (tag, attrs) => {
       const n = node();
@@ -135,8 +135,8 @@ function holidayCells() {
   ];
 }
 
-test('renderWidgetCalendar: 迷你月历标记官方假日与调休（含相邻月 muted 格）', () => {
-  const { view, state, grid } = make({ monthCells: holidayCells() });
+test('renderWidgetCalendar: 迷你月历标记官方假日与调休（含相邻月 muted 格），且保留原文案', () => {
+  const { view, state, grid } = make({ monthCells: holidayCells(), counts: { '2026-10-01': 2 } });
   state.settings.widget.expanded = true;
   state.calYear = 2026;
   state.calMonth = 10;
@@ -144,42 +144,56 @@ test('renderWidgetCalendar: 迷你月历标记官方假日与调休（含相邻�
   assert.equal(grid.children.length, 5);
   assert.match(grid.children[0].className, /\bmuted\b/);
   assert.match(grid.children[0].className, /\bis-holiday\b/);
-  assert.equal(grid.children[0].title, '休息日');
-  assert.equal(grid.children[0].attrs['aria-label'], '休息日');
+  assert.match(grid.children[0].title, /休息日/);
+  assert.match(grid.children[0].title, /双击新建任务/);
+  assert.match(grid.children[0].attrs['aria-label'], /休息日/);
+  assert.match(grid.children[0].attrs['aria-label'], /9月27日/);
+  assert.match(grid.children[0].attrs['aria-label'], /双击新建任务/);
   assert.match(grid.children[1].className, /\bis-holiday\b/);
-  assert.equal(grid.children[1].title, '休息日');
-  assert.equal(grid.children[1].attrs['aria-label'], '休息日');
+  assert.match(grid.children[1].title, /休息日/);
+  assert.match(grid.children[1].attrs['aria-label'], /休息日/);
+  assert.match(grid.children[1].attrs['aria-label'], /10月1日/);
+  assert.match(grid.children[1].attrs['aria-label'], /2 项待办/);
   assert.match(grid.children[2].className, /\bis-makeup\b/);
-  assert.equal(grid.children[2].title, '调休上班日');
-  assert.equal(grid.children[2].attrs['aria-label'], '调休上班日');
+  assert.match(grid.children[2].title, /调休上班日/);
+  assert.match(grid.children[2].title, /双击新建任务/);
+  assert.match(grid.children[2].attrs['aria-label'], /调休上班日/);
+  assert.match(grid.children[2].attrs['aria-label'], /10月10日/);
   assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
   assert.doesNotMatch(grid.children[3].title, /休息日|调休上班日/);
+  assert.match(grid.children[3].title, /双击新建任务/);
   assert.doesNotMatch(grid.children[3].attrs['aria-label'], /休息日|调休上班日/);
+  assert.match(grid.children[3].attrs['aria-label'], /10月11日/);
   assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
   assert.doesNotMatch(grid.children[4].title, /休息日|调休上班日/);
   assert.doesNotMatch(grid.children[4].attrs['aria-label'], /休息日|调休上班日/);
+  assert.match(grid.children[4].attrs['aria-label'], /10月14日/);
 });
 
-test('openDatePopover: 日期弹层标记官方假日与调休', () => {
+test('openDatePopover: 日期弹层标记官方假日与调休，且保留日期信息', () => {
   const { view, body } = make({ monthCells: holidayCells() });
   view.openDatePopover(node(), '2026-10-14', () => {});
   const pop = body.children[0];
   const grid = pop.children[2]; // head, week, grid, foot
   assert.equal(grid.children.length, 5);
   assert.match(grid.children[0].className, /\bis-holiday\b/);
-  assert.equal(grid.children[0].title, '休息日');
-  assert.equal(grid.children[0].attrs['aria-label'], '休息日');
+  assert.match(grid.children[0].title, /休息日/);
+  assert.match(grid.children[0].title, /单击选择/);
+  assert.match(grid.children[0].attrs['aria-label'], /休息日/);
+  assert.match(grid.children[0].attrs['aria-label'], /2026-09-27/);
   assert.match(grid.children[1].className, /\bis-holiday\b/);
-  assert.equal(grid.children[1].title, '休息日');
-  assert.equal(grid.children[1].attrs['aria-label'], '休息日');
+  assert.match(grid.children[1].title, /休息日/);
+  assert.match(grid.children[1].attrs['aria-label'], /休息日/);
+  assert.match(grid.children[1].attrs['aria-label'], /2026-10-01/);
   assert.match(grid.children[2].className, /\bis-makeup\b/);
-  assert.equal(grid.children[2].title, '调休上班日');
-  assert.equal(grid.children[2].attrs['aria-label'], '调休上班日');
+  assert.match(grid.children[2].title, /调休上班日/);
+  assert.match(grid.children[2].attrs['aria-label'], /调休上班日/);
+  assert.match(grid.children[2].attrs['aria-label'], /2026-10-10/);
   assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
-  assert.equal(grid.children[3].title, undefined);
-  assert.equal(grid.children[3].attrs['aria-label'], undefined);
+  assert.doesNotMatch(grid.children[3].title, /休息日|调休上班日/);
+  assert.match(grid.children[3].attrs['aria-label'], /2026-10-11/);
   assert.match(grid.children[4].className, /\bsel\b/);
   assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
-  assert.equal(grid.children[4].title, undefined);
-  assert.equal(grid.children[4].attrs['aria-label'], undefined);
+  assert.doesNotMatch(grid.children[4].title, /休息日|调休上班日/);
+  assert.match(grid.children[4].attrs['aria-label'], /2026-10-14/);
 });

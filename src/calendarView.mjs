@@ -7,6 +7,13 @@ import { createHolidayCalendar } from './holidays.mjs';
 const CALENDAR_DEPS = ['getState', 'D', 'TM', 'el', 'clear', 'pad2', 'mmdd', 'document', 'window',
   'renderWidget', 'setViewDay', 'switchTab', 'openNewTask'];
 
+// 休班标记文案；普通日返回空串
+function dayTypeLabel(t) {
+  if (t === 'holiday') return '休息日';
+  if (t === 'makeup') return '调休上班日';
+  return '';
+}
+
 export function createCalendarView(deps) {
   requireDeps(deps, CALENDAR_DEPS, 'calendarView');
   const {
@@ -95,15 +102,13 @@ export function createCalendarView(deps) {
       monthCellsMonFirst(vy, vm).forEach(function (cell) {
         const b = el('button', { type: 'button', class: 'dp-day' + (cell.inMonth ? '' : ' muted'), text: String(cell.day) });
         const t = cal.dayType(cell.dateStr);
-        if (t === 'holiday') {
-          b.classList.add('is-holiday');
-          b.title = '休息日';
-          b.setAttribute('aria-label', '休息日');
-        } else if (t === 'makeup') {
-          b.classList.add('is-makeup');
-          b.title = '调休上班日';
-          b.setAttribute('aria-label', '调休上班日');
-        }
+        const label = dayTypeLabel(t);
+        if (t === 'holiday') b.classList.add('is-holiday');
+        else if (t === 'makeup') b.classList.add('is-makeup');
+        const baseTitle = '单击选择这一天';
+        const baseAria = cell.dateStr + '，单击选择';
+        b.title = label ? label + '，' + baseTitle : baseTitle;
+        b.setAttribute('aria-label', label ? label + '，' + baseAria : baseAria);
         if (cell.isToday) b.classList.add('today');
         if (cell.dateStr === currentISO) b.classList.add('sel');
         b.addEventListener('click', function () { onPick(cell.dateStr); closeDatePopover(); });
@@ -211,17 +216,11 @@ export function createCalendarView(deps) {
       if (t === 'holiday') cell.classList.add('is-holiday');
       else if (t === 'makeup') cell.classList.add('is-makeup');
       cell.textContent = o.day;
-      if (t === 'holiday') {
-        cell.title = '休息日';
-        cell.setAttribute('aria-label', '休息日');
-      } else if (t === 'makeup') {
-        cell.title = '调休上班日';
-        cell.setAttribute('aria-label', '调休上班日');
-      } else {
-        cell.title = '单击查看这一天 · 双击新建任务';
-        cell.setAttribute('aria-label',
-          Number(p[1]) + '月' + Number(p[2]) + '日' + (count ? '，' + count + ' 项待办' : '') + '，双击新建任务');
-      }
+      const label = dayTypeLabel(t);
+      const baseTitle = '单击查看这一天 · 双击新建任务';
+      const baseAria = Number(p[1]) + '月' + Number(p[2]) + '日' + (count ? '，' + count + ' 项待办' : '') + '，双击新建任务';
+      cell.title = label ? label + '，' + baseTitle : baseTitle;
+      cell.setAttribute('aria-label', label ? label + '，' + baseAria : baseAria);
       if (count) cell.appendChild(el('span', { class: 'w-dot' }));
       cell.addEventListener('click', function () { onWidgetDayClick(dateStr); });
       cell.addEventListener('dblclick', function (event) { event.stopPropagation(); openNewTask(dateStr); });
