@@ -261,6 +261,14 @@ test('节假日：渲染开关与覆盖列表，官方冲突条目标注「已�
   assert.equal(custom.children.length, 3); // 日期 + 类型 + 删除（无官方数据不标注）
 });
 
+test('节假日：覆盖列表过滤畸形条目', () => {
+  const { view, D, state } = make();
+  state.settings.holidays = { enabled: true, overrides: [null, { date: '2025-01-01', type: 'holiday' }] };
+  view.renderSettings();
+  assert.equal(D['set-holiday-list'].children.length, 1);
+  assert.equal(D['set-holiday-list'].children[0].children[0].textContent, '2025-01-01');
+});
+
 test('节假日：添加覆盖持久化、列表重绘并刷新挂件', async () => {
   const { view, D, state, calls } = make();
   state.settings.holidays = { enabled: true, overrides: [] };

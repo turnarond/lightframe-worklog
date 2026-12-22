@@ -2,7 +2,7 @@
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
 import { requireDeps } from './requireDeps.mjs';
-import { createHolidayCalendar } from './holidays.mjs';
+import { createHolidayCalendar, isValidDateStr } from './holidays.mjs';
 
 const SETTINGS_DEPS = ['getState', 'D', 'el', 'clear', 'renderVersion', 'renderSyncArea',
   'renderBackupArea', 'renderUsageSummary', 'loadConflicts', 'renderCategorySelect',
@@ -167,7 +167,11 @@ export function createSettingsView(deps) {
   function renderHolidayBlock() {
     const settings = getState().settings;
     const holidays = settings.holidays || {};
-    const overrides = Array.isArray(holidays.overrides) ? holidays.overrides : [];
+    // 过滤畸形条目：持久化文件可能被外部改坏（null/非法日期/非法类型），渲染不得因此崩溃。
+    const overrides = (Array.isArray(holidays.overrides) ? holidays.overrides : [])
+      .filter(function (o) {
+        return o && isValidDateStr(o.date) && (o.type === 'holiday' || o.type === 'makeup');
+      });
     if (D['set-holidays-enabled']) {
       D['set-holidays-enabled'].checked = holidays.enabled !== false;
       D['set-holidays-enabled'].onchange = function () { return saveHolidaysEnabled(this.checked); };
