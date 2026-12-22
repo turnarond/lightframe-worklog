@@ -27,7 +27,11 @@ export function createAlarmRuntime(deps) {
   }
 
   async function fire(alarm) {
-    notify('闹钟', formatFireBody(alarm, clock()));
+    try {
+      notify('闹钟', formatFireBody(alarm, clock()));
+    } catch (err) {
+      console.error('[alarms] 通知失败：', err);   // 记录错误，不重试（spec §11）
+    }
     alarm.status = 'done';
     alarm.firedAt = clock();
     await persist();
