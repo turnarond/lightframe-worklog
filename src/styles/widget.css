@@ -169,6 +169,10 @@ body:not(.expanded).has-daily-nudge .w-today { flex: none; }
   margin-bottom: 6px; display: flex; justify-content: space-between;
 }
 .w-today-h span { color: var(--ink-soft); font-weight: 400; }
+/* 头部休班徽标与节前提示 */
+.w-daytype { font-size: 11px; padding: 0 4px; border-radius: 4px; background: rgba(166, 58, 43, .12); color: #a63a2b; }
+.w-daytype.hidden, .w-daytype[hidden], .w-upcoming[hidden] { display: none; }
+.w-upcoming { font-size: 11px; opacity: .7; margin-left: 4px; }
 .w-tlist { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; max-height: none; overflow: auto; }
 .w-task {
   display: flex; align-items: center; gap: 8px;

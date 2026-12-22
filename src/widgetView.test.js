@@ -31,6 +31,7 @@ function make() {
   };
   const D = {};
   ['w-tlist', 'w-todayLabel', 'w-todayCount', 'w-dateBig', 'w-dateMeta', 'w-dateCount',
+    'w-daytype', 'w-upcoming',
     'w-expand', 'w-cal', 'panel-cal-slot', 'w-body', 'w-panel', 'qa-date', 'task-editor']
     .forEach((id) => { D[id] = node(); });
   const calls = [];
@@ -91,6 +92,29 @@ test('renderWidgetToday: 非今天显示日期标签', () => {
   state.viewDay = '2026-12-09';
   view.renderWidgetToday();
   assert.equal(D['w-todayLabel'].textContent, '12-09 周四 任务');
+});
+
+test('renderWidgetToday: 假日显示休班标记', () => {
+  const { view, state, D } = make();
+  state.settings.holidays = { enabled: true, overrides: [{ date: '2026-12-10', type: 'holiday' }] };
+  view.renderWidgetToday();
+  assert.equal(D['w-daytype'].textContent, '休');
+  assert.equal(D['w-daytype'].hidden, false);
+});
+
+test('renderWidgetToday: 普通日隐藏休班标记', () => {
+  const { view, D } = make();
+  view.renderWidgetToday();
+  assert.equal(D['w-daytype'].textContent, '');
+  assert.equal(D['w-daytype'].hidden, true);
+});
+
+test('renderWidgetToday: 明日为假日时显示节前提示', () => {
+  const { view, state, D } = make();
+  state.settings.holidays = { enabled: true, overrides: [{ date: '2026-12-11', type: 'holiday' }] };
+  view.renderWidgetToday();
+  assert.equal(D['w-upcoming'].textContent, '明天休');
+  assert.equal(D['w-upcoming'].hidden, false);
 });
 
 test('renderWidget: 依次渲染月历、今日、日终条并适配高度', () => {

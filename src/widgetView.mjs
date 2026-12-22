@@ -2,6 +2,14 @@
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
 import { requireDeps } from './requireDeps.mjs';
+import { createHolidayCalendar } from './holidays.mjs';
+import { dayTypeBadgeText, upcomingText } from './headerDisplay.mjs';
+
+// 严格 UTC 民用日期加法：'2026-12-31' + 1 -> '2027-01-01'（禁止 24h 毫秒加法）。
+function addDaysStr(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
 
 const WIDGET_DEPS = ['getState', 'D', 'el', 'clear', 'TM', 'mmdd', 'weekdayOf', 'openEditor',
   'renderWidgetCalendar', 'renderDailyNudge', 'syncQuickDate', 'bridge', 'apiCall', 'document'];
@@ -31,6 +39,11 @@ export function createWidgetView(deps) {
     if (D['w-dateBig']) D['w-dateBig'].textContent = String(dayDate.getDate()).padStart(2, '0');
     if (D['w-dateMeta']) D['w-dateMeta'].textContent = MONTHS[dayDate.getMonth()] + '月 · ' + weekdayOf(day);
     if (D['w-dateCount']) D['w-dateCount'].textContent = String(list.length).padStart(2, '0') + ' 件';
+    const cal = createHolidayCalendar(state.settings.holidays);
+    const badge = dayTypeBadgeText(cal.dayType(day));
+    if (D['w-daytype']) { D['w-daytype'].textContent = badge; D['w-daytype'].hidden = !badge; }
+    const up = upcomingText(cal.dayType(state.today), cal.dayType(addDaysStr(state.today, 1)));
+    if (D['w-upcoming']) { D['w-upcoming'].textContent = up; D['w-upcoming'].hidden = !up; }
     if (!list.length) {
       box.appendChild(el('p', { class: 'empty', text: (day === state.today) ? '今天还没有任务，在上方随手记一笔' : (mmdd(day) + ' 没有到期任务') }));
       return;

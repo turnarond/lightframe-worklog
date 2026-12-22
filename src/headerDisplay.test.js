@@ -31,3 +31,13 @@ test('categoryFallback: 空分类回退', () => {
   assert.equal(H.categoryFallback([], '未分类'), '未分类');
   assert.equal(H.categoryFallback(['工作'], '未分类'), '工作');
 });
+
+test('dayTypeBadgeText / upcomingText', () => {
+  assert.equal(H.dayTypeBadgeText('holiday'), '休');
+  assert.equal(H.dayTypeBadgeText('makeup'), '班');
+  assert.equal(H.dayTypeBadgeText('normal'), '');
+  assert.equal(H.upcomingText('normal', 'holiday'), '明天休');
+  assert.equal(H.upcomingText('holiday', 'makeup'), '明天班');
+  assert.equal(H.upcomingText('holiday', 'holiday'), '');
+  assert.equal(H.upcomingText('normal', 'weekend'), '');
+});
