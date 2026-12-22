@@ -1,5 +1,5 @@
 // 主进程托盘逻辑（Phase 2 切片）：菜单模板纯函数 + 依赖注入的 createTray。
-export function buildTrayTemplate({ onShow, onOpenTab, onQuit, onQuickAdd, onOpenFocus, labels }) {
+export function buildTrayTemplate({ onShow, onOpenTab, onQuit, onQuickAdd, onOpenFocus, onOpenAlarm, labels }) {
   const text = labels || {};
   return [
     { label: '快速记一条', click: function () { if (onQuickAdd) onQuickAdd(); } },
@@ -9,6 +9,7 @@ export function buildTrayTemplate({ onShow, onOpenTab, onQuit, onQuickAdd, onOpe
     { label: text.daily || '今天日报', click: function () { onOpenTab('daily'); } },
     { label: '本周周报', click: function () { onOpenTab('weekly'); } },
     { label: '专注计时…', click: function () { if (onOpenFocus) onOpenFocus(); } },
+    { label: '闹钟…', click: function () { if (onOpenAlarm) onOpenAlarm(); } },
     { type: 'separator' },
     { label: '退出', click: function () { onQuit(); } }
   ];
