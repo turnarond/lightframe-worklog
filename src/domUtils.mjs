@@ -53,7 +53,7 @@ export function createDomUtils(deps) {
       'daily-prev', 'daily-next', 'daily-today', 'daily-label',
       'daily-total', 'daily-summary', 'daily-ai', 'daily-progress', 'daily-issues', 'daily-plan',
       'daily-copy', 'daily-hint',
-      'weekly-prev', 'weekly-next', 'weekly-this', 'weekly-label', 'weekly-total',
+      'weekly-prev', 'weekly-next', 'weekly-this', 'weekly-label', 'weekly-total', 'weekly-workdays',
       'weekly-completed', 'weekly-progress', 'weekly-issues', 'weekly-plan',
       'weekly-overview', 'weekly-focus', 'weekly-ai', 'weekly-copy', 'weekly-hint',
       'settings-modal', 'settings-close', 'settings-backdrop', 'settings-title',

@@ -1,5 +1,13 @@
 // 周报渲染与计划保存（Phase 2 切片）：依赖注入工厂，逻辑可单测。
 import { buildFocusSection, formatFocusSection } from './focusStats.mjs';
+import { createHolidayCalendar } from './holidays.mjs';
+
+// 周报合计行：完成数为既有 data.total，工作日数由节假日/调休日历得出。
+export function workdayLine({ total, workdays }) {
+  const w = Number.isFinite(workdays) ? workdays : 0;
+  const avg = w > 0 ? (total / w).toFixed(1) : '—';
+  return '完成 ' + total + ' 项 / 工作日 ' + w + ' 天 · 日均 ' + avg;
+}
 
 export function createWeekly({
   getState, getD, RP, TM, el, clear, mmdd, persistSettings, copyText,
@@ -37,6 +45,10 @@ export function createWeekly({
 
     D['weekly-label'].textContent = data.weekKey + ' · ' + data.rangeText;
     D['weekly-total'].textContent = String(data.total);
+    D['weekly-workdays'].textContent = workdayLine({
+      total: data.total,
+      workdays: createHolidayCalendar(state.settings.holidays).workdaysInWeek(start)
+    });
     D['weekly-ai'].textContent = RP.buildWeeklySummary(state.tasks, state.logs, start, override);
 
     const doneBox = D['weekly-completed'];
@@ -152,7 +164,9 @@ export function createWeekly({
       const override = typeof plans[key] === 'string' ? plans[key] : '';
       const data = RP.buildWeekly(state.tasks, state.logs, state.weekStart, override);
       const summary = RP.buildWeeklySummary(state.tasks, state.logs, state.weekStart, override);
-      const text = summary + '\n\n' + RP.formatWeekly(data);
+      const workdays = createHolidayCalendar(state.settings.holidays).workdaysInWeek(state.weekStart);
+      const text = summary + '\n\n' + RP.formatWeekly(data)
+        + '\n' + workdayLine({ total: data.total, workdays: workdays });
       const focus = focusText();
       await copyText(focus ? text + '\n\n' + focus : text, '已复制周报');
     } catch (err) {

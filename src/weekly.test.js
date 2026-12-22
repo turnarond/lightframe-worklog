@@ -9,7 +9,7 @@ function fakeNode() {
 
 function harness(overrides) {
   const nodes = {};
-  ['weekly-label', 'weekly-total', 'weekly-ai', 'weekly-completed', 'weekly-progress',
+  ['weekly-label', 'weekly-total', 'weekly-workdays', 'weekly-ai', 'weekly-completed', 'weekly-progress',
     'weekly-issues', 'weekly-plan', 'weekly-overview', 'weekly-focus', 'weekly-hint'].forEach((k) => { nodes[k] = fakeNode(); });
   const state = {
     tasks: [], logs: {}, weekStart: '2026-12-07',
@@ -51,15 +51,29 @@ function harness(overrides) {
   };
 }
 
+test('workdayLine: 口径与 0 工作日', () => {
+  assert.equal(W.workdayLine({ total: 7, workdays: 5 }), '完成 7 项 / 工作日 5 天 · 日均 1.4');
+  assert.equal(W.workdayLine({ total: 1, workdays: 3 }), '完成 1 项 / 工作日 3 天 · 日均 0.3');
+  assert.equal(W.workdayLine({ total: 2, workdays: 0 }), '完成 2 项 / 工作日 0 天 · 日均 —');
+});
+
 test('renderWeekly: 渲染标签、汇总与空态', () => {
   const h = harness();
   h.mod.renderWeekly();
   assert.equal(h.nodes['weekly-label'].textContent, '2026-W50 · 12/07 – 12/13');
   assert.equal(h.nodes['weekly-total'].textContent, '3');
+  assert.equal(h.nodes['weekly-workdays'].textContent, '完成 3 项 / 工作日 5 天 · 日均 0.6');
   assert.equal(h.nodes['weekly-ai'].textContent, '周的 AI 摘要');
   assert.equal(h.nodes['weekly-completed'].children[0].attrs.class, 'empty');
   assert.equal(h.nodes['weekly-progress'].children[0].attrs.class, 'empty');
   assert.equal(h.nodes['weekly-issues'].children[0].attrs.class, 'empty');
+});
+
+test('renderWeekly: 工作日数按节假日设置计算', () => {
+  const h = harness();
+  h.state.settings.holidays = { enabled: true, overrides: [{ date: '2026-12-11', type: 'holiday' }] };
+  h.mod.renderWeekly();
+  assert.equal(h.nodes['weekly-workdays'].textContent, '完成 3 项 / 工作日 4 天 · 日均 0.8');
 });
 
 test('renderWeekly: 有数据时渲染分组与分布条', () => {
@@ -122,6 +136,7 @@ test('copyWeekly: 生成摘要并复制', async () => {
   await h.mod.copyWeekly();
   assert.equal(h.copies.length, 1);
   assert.match(h.copies[0].t, /周的 AI 摘要/);
+  assert.match(h.copies[0].t, /完成 3 项 \/ 工作日 5 天 · 日均 0\.6/);
   assert.equal(h.copies[0].ok, '已复制周报');
 });
 
