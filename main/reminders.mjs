@@ -2,6 +2,7 @@
 import {
   computeTodayStatus, shouldSendDailyNudge, dateKey, hasTodayWork, shouldSendMorningReminder
 } from '../src/engagement.mjs';
+import { createHolidayCalendar } from '../src/holidays.mjs';
 
 function lastRemindedOf(settings) {
   if (!settings || typeof settings !== 'object') return {};
@@ -19,6 +20,8 @@ export function createReminders({ isReady, getSettings, getTasks, getLogs, notif
       const current = clock();
       const today = dateKey(current);
       const settings = getSettings();
+      // 节假日/调休：休息日晨间、日终与 snooze 一律跳过，且不写 lastReminded
+      if (createHolidayCalendar(settings.holidays).isHoliday(today)) return;
       const last = lastRemindedOf(settings);
       const tasks = getTasks();
       const logs = getLogs() || {};

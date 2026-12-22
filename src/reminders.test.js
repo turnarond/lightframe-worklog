@@ -335,6 +335,90 @@ test('createReminders: lastReminded 为 null/数组/原始值时替换为对象'
   }
 });
 
+test('createReminders: 今日为节假日时晨间与日终跳过，且不写 lastReminded', () => {
+  let current = new Date(2026, 11, 14, 9, 0);
+  const settings = {
+    lastReminded: {},
+    holidays: { enabled: true, overrides: [{ date: '2026-12-14', type: 'holiday' }] }
+  };
+  let morning = 0;
+  const daily = [];
+  let persisted = 0;
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: (payload) => { daily.push(payload); return true; },
+    notifyMorning: () => { morning += 1; return true; },
+    persistSettings: () => { persisted += 1; },
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(morning, 0, '假日不发晨间提醒');
+  current = new Date(2026, 11, 14, 17, 30);
+  reminders.check();
+  assert.equal(daily.length, 0, '假日不发日终提醒');
+  assert.deepEqual(settings.lastReminded, {});
+  assert.equal(persisted, 0, '假日不落盘 lastReminded');
+});
+
+test('createReminders: 调休上班、周末与节假日开关关闭时保持原逻辑', () => {
+  const cases = [
+    { name: '调休上班', at: new Date(2026, 11, 14, 9, 0), holidays: { enabled: true, overrides: [{ date: '2026-12-14', type: 'makeup' }] } },
+    { name: '周末', at: new Date(2026, 11, 12, 9, 0), holidays: { enabled: true, overrides: [] } },
+    { name: '开关关闭', at: new Date(2026, 11, 14, 9, 0), holidays: { enabled: false, overrides: [{ date: '2026-12-14', type: 'holiday' }] } }
+  ];
+  for (const c of cases) {
+    let current = c.at;
+    const settings = { lastReminded: {}, holidays: c.holidays };
+    let morning = 0;
+    let daily = 0;
+    const reminders = createReminders({
+      isReady: () => true,
+      getSettings: () => settings,
+      getTasks: () => [],
+      getLogs: () => ({}),
+      notifyDaily: () => { daily += 1; return true; },
+      notifyMorning: () => { morning += 1; return true; },
+      persistSettings: () => {},
+      markUsage: () => {},
+      now: () => current
+    });
+    reminders.check();
+    assert.equal(morning, 1, c.name + '：晨间照常');
+    current = new Date(c.at.getFullYear(), c.at.getMonth(), c.at.getDate(), 17, 30);
+    reminders.check();
+    assert.equal(daily, 1, c.name + '：日终照常');
+  }
+});
+
+test('createReminders: 稍后（snooze）到点当天为节假日时不触发', () => {
+  const current = new Date(2026, 11, 15, 18, 0);
+  const snoozeUntil = new Date(2026, 11, 15, 17, 59).toISOString();
+  const settings = {
+    lastReminded: { nudgeDate: '2026-12-15', nudgeCount: 1, snoozeUntil: snoozeUntil },
+    holidays: { enabled: true, overrides: [{ date: '2026-12-15', type: 'holiday' }] }
+  };
+  let daily = 0;
+  const reminders = createReminders({
+    isReady: () => true,
+    getSettings: () => settings,
+    getTasks: () => [],
+    getLogs: () => ({}),
+    notifyDaily: () => { daily += 1; return true; },
+    persistSettings: () => {},
+    markUsage: () => {},
+    now: () => current
+  });
+
+  reminders.check();
+  assert.equal(daily, 0, '假日跳过 snooze 提醒');
+  assert.equal(settings.lastReminded.snoozeUntil, snoozeUntil, '不写 lastReminded');
+});
+
 test('createReminders: 晨间提醒跨日重置，且与日终字段互不覆盖', () => {
   let current = new Date(2026, 11, 14, 9, 0);
   const settings = { lastReminded: {} };

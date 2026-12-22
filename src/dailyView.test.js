@@ -68,6 +68,25 @@ test('renderDailyNudge: 显示/隐藏，仅状态变化时重排高度', () => {
   assert.equal(getPromptInput().expanded, true);
 });
 
+test('renderDailyNudge: 节假日隐藏日终条，开关关闭或周末时恢复', () => {
+  const { view, state, D, calls } = make();
+  const savedToday = state.today;
+  state.settings.holidays = { enabled: true, overrides: [{ date: savedToday, type: 'holiday' }] };
+  view.renderDailyNudge();
+  assert.equal(D['w-daily-nudge'].hidden, true);
+  assert.ok(calls.includes('class:has-daily-nudge:false'));
+
+  state.settings.holidays = { enabled: false, overrides: [{ date: savedToday, type: 'holiday' }] };
+  view.renderDailyNudge();
+  assert.equal(D['w-daily-nudge'].hidden, false, '开关关闭恢复显示');
+  assert.equal(D['w-daily-nudge-text'].textContent, '今天完成 1 件，写一句进展');
+
+  state.today = '2026-12-12';
+  state.settings.holidays = { enabled: true, overrides: [] };
+  view.renderDailyNudge();
+  assert.equal(D['w-daily-nudge'].hidden, false, '周末仍显示日终条');
+});
+
 test('saveInlineDaily: 空输入不保存，非空保存并清空', async () => {
   const { view, D, calls } = make();
   D['w-daily-progress'].value = '   ';

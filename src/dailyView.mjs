@@ -2,6 +2,7 @@
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
 import { requireDeps } from './requireDeps.mjs';
+import { createHolidayCalendar } from './holidays.mjs';
 
 const DAILY_DEPS = ['getState', 'D', 'daily', 'fitWidgetHeight', 'shouldShowDailyPrompt', 'document'];
 
@@ -24,7 +25,7 @@ export function createDailyView(deps) {
     if (!node) return;
     const entry = state.logs[state.today] || {};
     const last = state.settings.lastReminded || {};
-    const show = shouldShowDailyPrompt({
+    const show = !createHolidayCalendar(state.settings.holidays).isHoliday(state.today) && shouldShowDailyPrompt({
       now: clock(), today: state.today, progress: entry.progress || '',
       dismissedDate: last.inlineDismissedDate || '', expanded: !!state.settings.widget.expanded
     });
