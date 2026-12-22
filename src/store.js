@@ -419,6 +419,40 @@ function createFocusStore(filePath, options) {
   };
 }
 
+const ALARM_MAX_PENDING = 50;
+const ALARM_MAX_HISTORY = 20;
+
+function normalizeAlarms(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.alarms)) return [];
+  const valid = raw.alarms.filter(function (a) {
+    return a && typeof a.id === 'string' && Number.isFinite(a.at) && a.at > 0;
+  });
+  const pending = valid.filter(function (a) { return a.status === 'pending'; })
+    .sort(function (a, b) { return a.at - b.at; })
+    .slice(-ALARM_MAX_PENDING);
+  const history = valid.filter(function (a) { return a.status !== 'pending'; })
+    .sort(function (a, b) { return (a.firedAt || 0) - (b.firedAt || 0); })
+    .slice(-ALARM_MAX_HISTORY);
+  return pending.concat(history);
+}
+
+/** 闹钟存储：待触发 ≤50、历史 20 条；损坏降级为空。 */
+function createAlarmStore(filePath, options) {
+  const beforeWrite = withHook(options);
+  return {
+    async load() {
+      const r = await readJsonWithStatus(filePath);
+      return { version: 1, alarms: normalizeAlarms(r.data) };
+    },
+    async save(alarms) {
+      const data = { version: 1, alarms: normalizeAlarms({ alarms: alarms }) };
+      await beforeWrite();
+      await writeJson(filePath, data);
+      return data.alarms.length;
+    }
+  };
+}
+
 // 冲突快照独立落盘：不参与同步，也不挂 beforeWrite（不进自动备份）。
 function createConflictStore(filePath, options) {
   const beforeWrite = withHook(options);
@@ -443,5 +477,6 @@ module.exports = {
   createSyncMetaStore: createSyncMetaStore,
   createConflictStore: createConflictStore,
   createUsageStore: createUsageStore,
-  createFocusStore: createFocusStore
+  createFocusStore: createFocusStore,
+  createAlarmStore: createAlarmStore
 };

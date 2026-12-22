@@ -622,3 +622,24 @@ test('DEFAULT_SETTINGS 包含节假日配置（旧文件补齐、部分字段深
   assert.equal(loaded.holidays.enabled, true);
   assert.deepEqual(loaded.holidays.overrides, [{ date: '2025-01-01', type: 'makeup' }]);
 });
+
+test('闹钟 store: 保存往返并裁剪历史与待触发上限', async () => {
+  const file = path.join(tmpDir(), 'alarms.json');
+  const store = S.createAlarmStore(file);
+  const now = Date.now();
+  const pending = [];
+  for (let i = 0; i < 55; i++) pending.push({ id: 'p' + i, message: 'm', at: now + i * 1000, advanceMin: 0, status: 'pending', snoozedUntil: 0, firedAt: 0, createdAt: i });
+  const done = [];
+  for (let i = 0; i < 25; i++) done.push({ id: 'd' + i, message: 'm', at: now, advanceMin: 0, status: 'done', snoozedUntil: 0, firedAt: now - i * 1000, createdAt: i });
+  await store.save(pending.concat(done));
+  const data = await store.load();
+  assert.equal(data.alarms.filter((a) => a.status === 'pending').length, 50);
+  assert.equal(data.alarms.filter((a) => a.status !== 'pending').length, 20);
+  assert.equal(data.alarms.find((a) => a.id === 'd24'), undefined, '最旧历史被裁剪');
+});
+
+test('闹钟 store: 损坏文件降级为空', async () => {
+  const file = path.join(tmpDir(), 'alarms.json');
+  writeRaw(file, '{ 不是 JSON');
+  assert.deepEqual(await S.createAlarmStore(file).load(), { version: 1, alarms: [] });
+});
