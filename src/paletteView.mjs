@@ -5,7 +5,7 @@ import { requireDeps } from './requireDeps.mjs';
 import { buildCommands, rankCommands } from './commandPalette.mjs';
 
 const PALETTE_DEPS = ['getState', 'D', 'document', 'actions'];
-const ACTION_DEPS = ['switchTab', 'setViewDay', 'openSettings', 'toggleExpand', 'openEditor'];
+const ACTION_DEPS = ['switchTab', 'setViewDay', 'openSettings', 'toggleExpand', 'openEditor', 'openAlarmWindow'];
 
 export function createPaletteView(deps) {
   requireDeps(deps, PALETTE_DEPS, 'paletteView');
@@ -78,6 +78,7 @@ export function createPaletteView(deps) {
     else if (action.type === 'settings') actions.openSettings();
     else if (action.type === 'expand') actions.toggleExpand();
     else if (action.type === 'task') actions.openEditor(action.id);
+    else if (action.type === 'alarm') actions.openAlarmWindow();
   }
 
   return { paletteCommands, renderPalette, openPalette, closePalette, runPalette };

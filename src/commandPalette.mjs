@@ -6,6 +6,7 @@ const FIXED = [
   { id: 'tab:weekly', label: '周报', hint: '切换到周报', keywords: 'weekly 周报 总结' },
   { id: 'today', label: '回到今天', hint: '日历与列表复位到今天', keywords: 'today 今天 日期' },
   { id: 'expand', label: '展开 / 收起面板', hint: '切换挂件展开态', keywords: 'expand 展开 收起 面板' },
+  { id: 'open-alarm', label: '打开闹钟', hint: '闹钟小窗', keywords: 'alarm 闹钟 提醒' },
   { id: 'settings', label: '打开设置', hint: '外观 / 同步 / 备份', keywords: 'settings 设置 配置' }
 ];
 
@@ -15,6 +16,7 @@ const ACTION = {
   'tab:weekly': { type: 'tab', tab: 'weekly' },
   'today': { type: 'today' },
   'expand': { type: 'expand' },
+  'open-alarm': { type: 'alarm' },
   'settings': { type: 'settings' }
 };
 

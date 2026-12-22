@@ -85,6 +85,17 @@ test('openFocusWindow: 桥缺失时静默，存在时打开小窗', () => {
   assert.equal(opened, 1);
 });
 
+test('openAlarmWindow: 桥缺失时静默，存在时打开闹钟小窗', () => {
+  const toasts = [];
+  assert.equal(harness({}, toasts).openAlarmWindow(), undefined);
+  assert.equal(harness({ alarms: {} }, toasts).openAlarmWindow(), undefined);
+
+  let opened = 0;
+  const api = harness({ alarms: { openWindow: () => { opened++; return true; } } }, toasts);
+  assert.equal(api.openAlarmWindow(), true);
+  assert.equal(opened, 1);
+});
+
 test('onFocusCompleted: 桥缺失返回空退订，存在时透传并返回退订', () => {
   const api = harness({}, []);
   const unsub = api.onFocusCompleted(() => {});

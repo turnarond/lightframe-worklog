@@ -17,7 +17,8 @@ function makeRuntime(now) {
     remove: async (id) => { calls.push(['remove', id]); return { removed: id }; },
     snooze: async (id, minutes) => { calls.push(['snooze', id, minutes]); return { id: id, snoozedUntil: now + minutes * 60000 }; },
     resend: async (id) => { calls.push(['resend', id]); return { resent: id }; },
-    dismiss: async (id) => { calls.push(['dismiss', id]); return { dismissed: id }; }
+    dismiss: async (id) => { calls.push(['dismiss', id]); return { dismissed: id }; },
+    openWindow: () => { calls.push(['openWindow']); return true; }
   };
 }
 
@@ -47,6 +48,16 @@ test('注册全部 alarms 通道并转发到同名方法', async () => {
     ['resend', 'a1'],
     ['dismiss', 'a1']
   ]);
+});
+
+test('alarms:openWindow 注册并转发到 runtime.openWindow', async () => {
+  const handlers = {};
+  const ipcMain = { handle: (ch, fn) => { handlers[ch] = fn; } };
+  const runtime = makeRuntime(1700000000000);
+  registerAlarmsIpc({ ipcMain, runtime });
+  assert.equal(typeof handlers['alarms:openWindow'], 'function', 'alarms:openWindow 必须注册');
+  await handlers['alarms:openWindow']({});
+  assert.deepEqual(runtime.calls, [['openWindow']]);
 });
 
 test('alarms:add 过去时间由 runtime 拒绝，IPC 层原样抛出', async () => {

@@ -401,7 +401,7 @@ import { createAppInit } from './appInit.mjs';
       setViewDay: setViewDay,
       openSettings: settingsView.openSettings,
       toggleExpand: widgetView.toggleExpand,
-      openEditor: taskView.openEditor
+      openEditor: taskView.openEditor, openAlarmWindow: ipc.openAlarmWindow
     }
   });
 

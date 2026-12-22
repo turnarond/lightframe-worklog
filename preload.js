@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('api', {
     snooze: function (id, minutes) { return ipcRenderer.invoke('alarms:snooze', { id: id, minutes: minutes }); },
     resend: function (id) { return ipcRenderer.invoke('alarms:resend', id); },
     dismiss: function (id) { return ipcRenderer.invoke('alarms:dismiss', id); },
+    openWindow: function () { return ipcRenderer.invoke('alarms:openWindow'); },
     onState: function (cb) {
       if (typeof cb !== 'function') return function () {};
       const handler = function (_e, payload) { cb(payload); };

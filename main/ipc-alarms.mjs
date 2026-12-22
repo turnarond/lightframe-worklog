@@ -6,4 +6,5 @@ export function registerAlarmsIpc({ ipcMain, runtime }) {
   ipcMain.handle('alarms:snooze', (_e, payload) => runtime.snooze(payload.id, payload.minutes));
   ipcMain.handle('alarms:resend', (_e, id) => runtime.resend(id));
   ipcMain.handle('alarms:dismiss', (_e, id) => runtime.dismiss(id));
+  ipcMain.handle('alarms:openWindow', () => runtime.openWindow());
 }

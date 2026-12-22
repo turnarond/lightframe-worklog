@@ -23,6 +23,15 @@ test('buildCommands: 固定动作 + 未删除任务', () => {
   assert.deepEqual(cmds.find((c) => c.id === 'task:t1').action, { type: 'task', id: 't1' });
 });
 
+test('buildCommands: 含「打开闹钟」命令并可检索', () => {
+  const cmds = CP.buildCommands({});
+  const alarm = cmds.find((c) => c.id === 'open-alarm');
+  assert.ok(alarm, '必须提供打开闹钟命令');
+  assert.equal(alarm.label, '打开闹钟');
+  assert.deepEqual(alarm.action, { type: 'alarm' });
+  assert.deepEqual(CP.rankCommands('闹钟', cmds).map((c) => c.id), ['open-alarm']);
+});
+
 test('rankCommands: 空查询返回前 N 条', () => {
   const cmds = CP.buildCommands({ tasks: TASKS });
   assert.equal(CP.rankCommands('', cmds, 3).length, 3);

@@ -46,6 +46,13 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
     return focus.openWindow();
   }
 
+  // 打开闹钟小窗：桥缺失时静默跳过（旧 preload / 闹钟窗口不可用的环境）
+  function openAlarmWindow() {
+    const alarms = bridge && bridge.alarms;
+    if (!alarms || typeof alarms.openWindow !== 'function') return undefined;
+    return alarms.openWindow();
+  }
+
   // 订阅专注完成：桥缺失时返回空退订函数
   function onFocusCompleted(cb) {
     const focus = bridge && bridge.focus;
@@ -61,6 +68,6 @@ export function createIpcBridge({ bridge, showToast, API_LABEL, createWriter, co
   }
 
   return Object.assign({}, bridge, {
-    apiCall, writeApi, copyText, openFocusWindow, onFocusCompleted, getFocusSessions
+    apiCall, writeApi, copyText, openFocusWindow, openAlarmWindow, onFocusCompleted, getFocusSessions
   });
 }

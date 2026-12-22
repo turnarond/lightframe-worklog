@@ -34,7 +34,8 @@ function make() {
       setViewDay: (d) => calls.push('day:' + d),
       openSettings: () => calls.push('settings'),
       toggleExpand: () => calls.push('expand'),
-      openEditor: (id) => calls.push('edit:' + id)
+      openEditor: (id) => calls.push('edit:' + id),
+      openAlarmWindow: () => calls.push('alarm')
     }
   });
   return { view, state, D, calls, trigger };
@@ -75,12 +76,13 @@ test('openPalette / closePalette: 显隐与焦点归还', () => {
   assert.equal(state.paletteReturn, null);
 });
 
-test('runPalette: 五类动作分发', () => {
+test('runPalette: 六类动作分发', () => {
   const { view, calls } = make();
   view.runPalette({ action: { type: 'tab', tab: 'daily' } });
   view.runPalette({ action: { type: 'today' } });
   view.runPalette({ action: { type: 'settings' } });
   view.runPalette({ action: { type: 'expand' } });
   view.runPalette({ action: { type: 'task', id: 't1' } });
-  assert.deepEqual(calls, ['tab:daily', 'day:2026-12-10', 'tab:task', 'settings', 'expand', 'edit:t1']);
+  view.runPalette({ action: { type: 'alarm' } });
+  assert.deepEqual(calls, ['tab:daily', 'day:2026-12-10', 'tab:task', 'settings', 'expand', 'edit:t1', 'alarm']);
 });
