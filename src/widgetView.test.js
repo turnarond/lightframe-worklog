@@ -117,6 +117,25 @@ test('renderWidgetToday: 明日为假日时显示节前提示', () => {
   assert.equal(D['w-upcoming'].hidden, false);
 });
 
+test('renderWidgetToday: 休班标记跟随显示日、节前提示仍按今天计算', () => {
+  const { view, state, D } = make();
+  // today=2026-12-10 普通日；viewDay=2026-12-09 假日；明天 2026-12-11 假日。
+  state.settings.holidays = {
+    enabled: true,
+    overrides: [
+      { date: '2026-12-09', type: 'holiday' },
+      { date: '2026-12-11', type: 'holiday' }
+    ]
+  };
+  state.viewDay = '2026-12-09';
+  view.renderWidgetToday();
+  assert.equal(D['w-daytype'].textContent, '休');
+  assert.equal(D['w-daytype'].hidden, false);
+  // 提示基于 today（普通）与明天（假日），不受 viewDay 影响。
+  assert.equal(D['w-upcoming'].textContent, '明天休');
+  assert.equal(D['w-upcoming'].hidden, false);
+});
+
 test('renderWidget: 依次渲染月历、今日、日终条并适配高度', () => {
   const { view, calls } = make();
   view.renderWidget();
