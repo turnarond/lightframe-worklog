@@ -4,7 +4,12 @@
 const PHASE_LABEL = { idle: '待开始', focus: '专注', shortBreak: '短休', longBreak: '长休' };
 
 export function createFocusView({ getD, bridge, document }) {
-  const D = getD();
+  const doc = document || (getD ? getD() : null);
+  // 统一按 document.getElementById 取节点：页面实际传入的是 document 本身，
+  // 不是 id→元素的映射表（真实 DOM 上 document['focus-phase'] 恒为 undefined）。
+  function byId(id) {
+    return doc && typeof doc.getElementById === 'function' ? doc.getElementById(id) : null;
+  }
 
   function fmt(ms) {
     const total = Math.max(0, Math.round((ms || 0) / 1000));
@@ -16,21 +21,21 @@ export function createFocusView({ getD, bridge, document }) {
   function render(state) {
     const paused = state.phase === 'paused';
     const phase = paused ? state.pausedPhase : state.phase;
-    D['focus-phase'].textContent = (PHASE_LABEL[phase] || phase) + (paused ? '（已暂停）' : '');
-    D['focus-time'].textContent = fmt(state.remainingMs);
-    D['focus-task'].textContent = state.taskTitle || '';
+    byId('focus-phase').textContent = (PHASE_LABEL[phase] || phase) + (paused ? '（已暂停）' : '');
+    byId('focus-time').textContent = fmt(state.remainingMs);
+    byId('focus-task').textContent = state.taskTitle || '';
     const round = ((state.round || 0) - 1) % 4 + 1;
-    D['focus-dots'].textContent = '●'.repeat(state.phase === 'idle' ? 0 : round) + '○'.repeat(state.phase === 'idle' ? 4 : 4 - round);
+    byId('focus-dots').textContent = '●'.repeat(state.phase === 'idle' ? 0 : round) + '○'.repeat(state.phase === 'idle' ? 4 : 4 - round);
     const running = !paused && state.phase !== 'idle';
-    D['focus-start'].hidden = state.phase !== 'idle';
-    D['focus-pause'].hidden = !running;
-    D['focus-resume'].hidden = !paused;
-    D['focus-skip'].hidden = state.phase === 'idle';
-    D['focus-stop'].hidden = state.phase === 'idle';
+    byId('focus-start').hidden = state.phase !== 'idle';
+    byId('focus-pause').hidden = !running;
+    byId('focus-resume').hidden = !paused;
+    byId('focus-skip').hidden = state.phase === 'idle';
+    byId('focus-stop').hidden = state.phase === 'idle';
   }
 
   function bind(id, fn) {
-    const node = document.getElementById(id);
+    const node = byId(id);
     if (node) node.addEventListener('click', fn);
   }
 
@@ -52,11 +57,11 @@ export function createFocusView({ getD, bridge, document }) {
 
   async function init() {
     bridge.onState(render);
-    const select = document.getElementById('focus-task-select');
+    const select = byId('focus-task-select');
     const tasks = await safe(() => bridge.listTasks());
     if (select) {
       (tasks || []).forEach(function (t) {
-        const opt = document.createElement('option');
+        const opt = doc.createElement('option');
         opt.value = t.id;
         opt.textContent = t.title;
         select.appendChild(opt);

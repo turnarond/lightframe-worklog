@@ -78,6 +78,16 @@ test('render: 阶段、倒计时、任务名与轮次圆点', () => {
   assert.equal((h.D['focus-dots'].textContent.match(/●/g) || []).length, 2);
 });
 
+test('render: 真实 document 形状（仅 getElementById）也能渲染', () => {
+  const D = buildD(IDS);
+  const realDoc = { getElementById: (id) => D[id] };
+  const view = createFocusView({ getD: () => realDoc, bridge: {}, document: realDoc });
+  view.render({ phase: 'focus', taskId: 't1', taskTitle: '写计划', round: 1, remainingMs: 65000, totalMs: 1500000 });
+  assert.equal(D['focus-phase'].textContent, '专注');
+  assert.equal(D['focus-time'].textContent, '01:05');
+  assert.equal(D['focus-task'].textContent, '写计划');
+});
+
 test('render: 暂停态显示继续按钮', () => {
   const h = harness();
   h.view.render({ phase: 'paused', pausedPhase: 'shortBreak', round: 1, remainingMs: 300000, totalMs: 300000 });
