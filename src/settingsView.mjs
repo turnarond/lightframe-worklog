@@ -2,10 +2,11 @@
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
 import { requireDeps } from './requireDeps.mjs';
+import { createHolidayCalendar } from './holidays.mjs';
 
 const SETTINGS_DEPS = ['getState', 'D', 'el', 'clear', 'renderVersion', 'renderSyncArea',
   'renderBackupArea', 'renderUsageSummary', 'loadConflicts', 'renderCategorySelect',
-  'persistSettings', 'showToast', 'apiCall', 'defaultHotkey'];
+  'persistSettings', 'showToast', 'apiCall', 'defaultHotkey', 'renderWidget'];
 
 // 专注设置：与 focusEngine / DEFAULT_SETTINGS 的默认值保持一致
 const FOCUS_DEFAULTS = { workMin: 25, shortBreakMin: 5, longBreakMin: 15, longBreakEvery: 4, sound: true };
@@ -28,7 +29,8 @@ export function createSettingsView(deps) {
   requireDeps(deps, SETTINGS_DEPS, 'settingsView');
   const {
     getState, D, el, clear, renderVersion, renderSyncArea, renderBackupArea, renderUsageSummary,
-    loadConflicts, renderCategorySelect, persistSettings, showToast, apiCall, defaultHotkey
+    loadConflicts, renderCategorySelect, persistSettings, showToast, apiCall, defaultHotkey,
+    renderWidget
   } = deps;
 
   function renderSettings() {
@@ -67,6 +69,7 @@ export function createSettingsView(deps) {
     }
     renderFocusInputs(currentFocus(settings));
     renderWeatherInputs(settings.weather || {});
+    renderHolidayBlock();
     renderVersion();
     renderSyncArea();
     renderBackupArea();
@@ -157,6 +160,87 @@ export function createSettingsView(deps) {
   function refreshWeather() {
     if (typeof deps.refreshWeather === 'function') return deps.refreshWeather();
     return window.api.weather.refresh();
+  }
+
+  // 节假日：开关、单日覆盖列表与官方数据冲突标注。
+  // 静态控件用 on* 属性（与专注/天气一致，重复打开不叠加监听）；列表项每次重建，可安全 addEventListener。
+  function renderHolidayBlock() {
+    const settings = getState().settings;
+    const holidays = settings.holidays || {};
+    const overrides = Array.isArray(holidays.overrides) ? holidays.overrides : [];
+    if (D['set-holidays-enabled']) {
+      D['set-holidays-enabled'].checked = holidays.enabled !== false;
+      D['set-holidays-enabled'].onchange = function () { return saveHolidaysEnabled(this.checked); };
+    }
+    if (D['set-holiday-add']) {
+      D['set-holiday-add'].onclick = function () { return addHolidayOverride(); };
+    }
+    const list = D['set-holiday-list'];
+    if (!list) return;
+    clear(list);
+    // 空覆盖的日历只反映官方数据：用于判断该条目是否「已覆盖官方」
+    const official = createHolidayCalendar({ enabled: true, overrides: [] });
+    overrides.forEach(function (o) {
+      const item = el('li', { class: 'set-holiday-item' });
+      item.appendChild(el('span', { class: 'set-holiday-date', text: o.date }));
+      item.appendChild(el('span', { class: 'set-holiday-type', text: o.type === 'makeup' ? '班' : '休' }));
+      const base = official.dayType(o.date);
+      if (base === 'holiday' || base === 'makeup') {
+        item.appendChild(el('span', { class: 'set-holiday-flag', text: '已覆盖' }));
+      }
+      const del = el('button', { type: 'button', class: 'btn-mini', text: '✕' });
+      del.setAttribute('data-date', o.date);
+      del.setAttribute('aria-label', '删除休班覆盖 ' + o.date);
+      del.addEventListener('click', function () { return removeHolidayOverride(o.date); });
+      item.appendChild(del);
+      list.appendChild(item);
+    });
+  }
+
+  async function saveHolidaysEnabled(checked) {
+    const state = getState();
+    const prev = state.settings.holidays;
+    const wasEnabled = !prev || prev.enabled !== false;
+    state.settings.holidays = Object.assign({}, prev, { enabled: !!checked });
+    if (!await persistSettings()) {
+      state.settings.holidays = prev;
+      if (D['set-holidays-enabled']) D['set-holidays-enabled'].checked = wasEnabled;
+      showToast('保存失败', 'error');
+    }
+    renderHolidayBlock();
+    renderWidget();
+  }
+
+  async function addHolidayOverride() {
+    const date = D['set-holiday-date'] ? D['set-holiday-date'].value : '';
+    if (!date) return;
+    const type = D['set-holiday-type'] && D['set-holiday-type'].value === 'makeup' ? 'makeup' : 'holiday';
+    const state = getState();
+    const prev = state.settings.holidays;
+    const rest = ((prev && prev.overrides) || []).filter(function (o) { return o.date !== date; });
+    state.settings.holidays = Object.assign({}, prev, {
+      overrides: rest.concat([{ date: date, type: type }])
+        .sort(function (a, b) { return a.date < b.date ? -1 : 1; })
+    });
+    if (!await persistSettings()) {
+      state.settings.holidays = prev;
+      showToast('保存失败', 'error');
+    }
+    renderHolidayBlock();
+    renderWidget();
+  }
+
+  async function removeHolidayOverride(date) {
+    const state = getState();
+    const prev = state.settings.holidays;
+    const rest = ((prev && prev.overrides) || []).filter(function (o) { return o.date !== date; });
+    state.settings.holidays = Object.assign({}, prev, { overrides: rest });
+    if (!await persistSettings()) {
+      state.settings.holidays = prev;
+      showToast('保存失败', 'error');
+    }
+    renderHolidayBlock();
+    renderWidget();
   }
 
   function openSettings() {

@@ -364,7 +364,7 @@ import { createAppInit } from './appInit.mjs';
     persistSettings: settingsPersistence.persistSettings,
     showToast: showToast,
     apiCall: apiCall,
-    defaultHotkey: DEFAULT_SETTINGS.hotkey
+    defaultHotkey: DEFAULT_SETTINGS.hotkey, renderWidget: widgetView.renderWidget
   });
   /* ============ 数据与备份（逻辑在 src/backupView.mjs） ============ */
   var backupView = createBackupView({

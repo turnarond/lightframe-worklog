@@ -339,6 +339,24 @@
         <p id="set-weather-status" class="set-tip">未配置</p>
       </section>
 
+      <section class="set-block" id="holidays-block">
+        <h3>节假日</h3>
+        <div class="set-row">
+          <span class="lbl">启用休/班标记与提醒跳过</span>
+          <input type="checkbox" class="switch" id="set-holidays-enabled" aria-label="启用休班标记与提醒跳过" />
+        </div>
+        <div class="set-row">
+          <input type="date" id="set-holiday-date" aria-label="休班覆盖日期" />
+          <select id="set-holiday-type" aria-label="休班类型">
+            <option value="holiday">休</option>
+            <option value="makeup">班</option>
+          </select>
+          <button id="set-holiday-add" class="btn-mini" type="button">添加</button>
+        </div>
+        <ul id="set-holiday-list" class="set-list"></ul>
+        <p id="set-holidays-note" class="set-tip">内置数据覆盖 2025–2027，未覆盖年份按周末处理。</p>
+      </section>
+
       <section class="set-block" id="sync-block">
         <h3>多设备同步</h3>
         <div class="set-row">

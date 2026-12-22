@@ -5,10 +5,10 @@ const { createSettingsView } = require('./settingsView.mjs');
 
 function node() {
   return {
-    checked: false, value: '', textContent: '', children: [],
+    checked: false, value: '', textContent: '', children: [], listeners: {},
     style: { setProperty() {} },
     appendChild(c) { this.children.push(c); return c; },
-    addEventListener() {},
+    addEventListener(type, fn) { this.listeners[type] = fn; },
     setAttribute() {},
     focus() { this.focused = true; },
     select() {}
@@ -29,6 +29,7 @@ function make(overrides) {
     'set-capture-clipboard', 'set-opacity', 'set-opacity-val', 'set-scale', 'set-scale-val',
     'set-focus-work', 'set-focus-short', 'set-focus-long', 'set-focus-every', 'set-focus-sound',
     'set-weather-enabled', 'set-weather-city', 'set-weather-save', 'set-weather-status',
+    'set-holidays-enabled', 'set-holiday-date', 'set-holiday-type', 'set-holiday-add', 'set-holiday-list', 'set-holidays-note',
     'cat-input', 'settings-modal', 'settings-close', 'w-settings'].forEach((id) => { D[id] = node(); });
   const calls = [];
   const toasts = [];
@@ -38,7 +39,10 @@ function make(overrides) {
     D,
     el: (tag, attrs, children) => {
       const n = node();
-      if (attrs) Object.keys(attrs).forEach((k) => { n[k] = attrs[k]; });
+      if (attrs) Object.keys(attrs).forEach((k) => {
+        if (k === 'text') n.textContent = attrs[k];
+        else n[k] = attrs[k];
+      });
       (children || []).forEach((c) => n.appendChild(c));
       return n;
     },
@@ -52,6 +56,7 @@ function make(overrides) {
     persistSettings: async () => calls.push('persist'),
     showToast: (m) => toasts.push(m),
     apiCall: async (m, fb, arg) => { calls.push('api:' + m + ':' + arg); return hotkeyResult; },
+    renderWidget: () => calls.push('renderWidget'),
     defaultHotkey: 'Ctrl+Shift+Space'
   }, overrides || {});
   const view = createSettingsView(opts);
@@ -233,4 +238,97 @@ test('天气设置：开关写回并持久化、触发刷新', async () => {
   assert.equal(h.state.settings.weather.enabled, true);
   assert.ok(h.calls.includes('persist'));
   assert.equal(refreshed, 1);
+});
+
+test('节假日：渲染开关与覆盖列表，官方冲突条目标注「已覆盖」', () => {
+  const { view, D, state } = make();
+  state.settings.holidays = {
+    enabled: true,
+    overrides: [{ date: '2025-01-01', type: 'holiday' }, { date: '2025-01-15', type: 'makeup' }]
+  };
+  view.renderSettings();
+  assert.equal(D['set-holidays-enabled'].checked, true);
+  assert.equal(D['set-holiday-list'].children.length, 2);
+
+  const official = D['set-holiday-list'].children[0];
+  assert.equal(official.children[0].textContent, '2025-01-01');
+  assert.equal(official.children[1].textContent, '休');
+  assert.equal(official.children[2].textContent, '已覆盖');
+
+  const custom = D['set-holiday-list'].children[1];
+  assert.equal(custom.children[0].textContent, '2025-01-15');
+  assert.equal(custom.children[1].textContent, '班');
+  assert.equal(custom.children.length, 3); // 日期 + 类型 + 删除（无官方数据不标注）
+});
+
+test('节假日：添加覆盖持久化、列表重绘并刷新挂件', async () => {
+  const { view, D, state, calls } = make();
+  state.settings.holidays = { enabled: true, overrides: [] };
+  view.renderSettings();
+  D['set-holiday-date'].value = '2025-01-01';
+  D['set-holiday-type'].value = 'holiday';
+  await D['set-holiday-add'].onclick();
+  assert.deepEqual(state.settings.holidays.overrides, [{ date: '2025-01-01', type: 'holiday' }]);
+  assert.ok(calls.includes('persist'));
+  assert.ok(calls.includes('renderWidget'));
+  assert.equal(D['set-holiday-list'].children.length, 1);
+});
+
+test('节假日：同日期重复添加替换为一条并保持排序', async () => {
+  const { view, D, state } = make();
+  state.settings.holidays = { enabled: true, overrides: [{ date: '2025-01-01', type: 'holiday' }] };
+  view.renderSettings();
+  D['set-holiday-date'].value = '2025-01-01';
+  D['set-holiday-type'].value = 'makeup';
+  await D['set-holiday-add'].onclick();
+  assert.deepEqual(state.settings.holidays.overrides, [{ date: '2025-01-01', type: 'makeup' }]);
+
+  D['set-holiday-date'].value = '2024-12-31';
+  D['set-holiday-type'].value = 'holiday';
+  await D['set-holiday-add'].onclick();
+  assert.deepEqual(state.settings.holidays.overrides.map((o) => o.date), ['2024-12-31', '2025-01-01']);
+});
+
+test('节假日：删除覆盖生效并持久化', async () => {
+  const { view, D, state, calls } = make();
+  state.settings.holidays = { enabled: true, overrides: [{ date: '2025-01-01', type: 'holiday' }] };
+  view.renderSettings();
+  const item = D['set-holiday-list'].children[0];
+  await item.children[item.children.length - 1].listeners.click();
+  assert.deepEqual(state.settings.holidays.overrides, []);
+  assert.ok(calls.includes('persist'));
+  assert.equal(D['set-holiday-list'].children.length, 0);
+});
+
+test('节假日：未选日期不添加、不持久化', async () => {
+  const { view, D, state, calls } = make();
+  state.settings.holidays = { enabled: true, overrides: [] };
+  view.renderSettings();
+  D['set-holiday-date'].value = '';
+  await D['set-holiday-add'].onclick();
+  assert.deepEqual(state.settings.holidays.overrides, []);
+  assert.ok(!calls.includes('persist'));
+});
+
+test('节假日：开关保存失败回滚勾选并提示', async () => {
+  const h = make({ persistSettings: async () => false });
+  h.state.settings.holidays = { enabled: true, overrides: [] };
+  h.view.renderSettings();
+  h.D['set-holidays-enabled'].checked = false;
+  await h.D['set-holidays-enabled'].onchange();
+  assert.equal(h.state.settings.holidays.enabled, true);
+  assert.equal(h.D['set-holidays-enabled'].checked, true);
+  assert.match(h.toasts[h.toasts.length - 1], /保存失败/);
+});
+
+test('节假日：添加保存失败回滚列表并提示', async () => {
+  const h = make({ persistSettings: async () => false });
+  h.state.settings.holidays = { enabled: true, overrides: [] };
+  h.view.renderSettings();
+  h.D['set-holiday-date'].value = '2025-01-01';
+  h.D['set-holiday-type'].value = 'holiday';
+  await h.D['set-holiday-add'].onclick();
+  assert.deepEqual(h.state.settings.holidays.overrides, []);
+  assert.equal(h.D['set-holiday-list'].children.length, 0);
+  assert.match(h.toasts[h.toasts.length - 1], /保存失败/);
 });
