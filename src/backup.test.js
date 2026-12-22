@@ -20,6 +20,8 @@ async function setup() {
   await fsp.writeFile(path.join(dataDir, 'settings.json'),
     JSON.stringify({ syncCode: 'ABCD-EFGH-JKLM-NPQR', serverUrl: 'https://sync.example.com' }));
   await fsp.writeFile(path.join(dataDir, 'syncmeta.json'), '{}');
+  await fsp.writeFile(path.join(dataDir, 'alarms.json'),
+    JSON.stringify({ version: 1, alarms: [{ id: 'a1', message: '抢票', at: 1700000060000, status: 'pending' }] }));
   return { root, dataDir, backupDir };
 }
 
@@ -150,6 +152,73 @@ test('导出→导入→恢复 roundtrip', async () => {
   const out = await manager.exportBundle(point.id, { includeSecrets: true });
   await fsp.writeFile(path.join(dataDir, 'tasks.json'), JSON.stringify([{ id: 'other', title: '其他' }]));
   const parsed = await manager.importBundle(out.text);
+  await manager.restoreBundle(parsed.bundle);
+  const tasks = JSON.parse(await fsp.readFile(path.join(dataDir, 'tasks.json'), 'utf8'));
+  assert.equal(tasks[0].id, 't1');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('备份包含 alarms.json，恢复时写回', async () => {
+  const { root, dataDir, backupDir } = await setup();
+  const manager = createBackupManager({ dataDir, backupDir, appVersion: '2.11.0' });
+  const point = await manager.beforeWrite('first');
+  assert.equal(point.created, true);
+  const meta = JSON.parse(await fsp.readFile(path.join(backupDir, point.id, 'meta.json'), 'utf8'));
+  assert.ok(meta.files['alarms.json'], '恢复点应含 alarms.json 校验信息');
+  await fsp.writeFile(path.join(dataDir, 'alarms.json'), JSON.stringify({ version: 1, alarms: [] }));
+  const restored = await manager.restore(point.id);
+  assert.ok(restored.restoredFiles.includes('alarms.json'));
+  const back = JSON.parse(await fsp.readFile(path.join(dataDir, 'alarms.json'), 'utf8'));
+  assert.equal(back.alarms[0].id, 'a1');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('旧恢复点没有 alarms.json 时仍可恢复（向后兼容）', async () => {
+  const { root, dataDir, backupDir } = await setup();
+  const manager = createBackupManager({ dataDir, backupDir, appVersion: '2.11.0' });
+  const point = await manager.beforeWrite('first');
+  const dir = path.join(backupDir, point.id);
+  await fsp.rm(path.join(dir, 'alarms.json'), { force: true });
+  const meta = JSON.parse(await fsp.readFile(path.join(dir, 'meta.json'), 'utf8'));
+  delete meta.files['alarms.json'];
+  await fsp.writeFile(path.join(dir, 'meta.json'), JSON.stringify(meta));
+  await fsp.writeFile(path.join(dataDir, 'tasks.json'), JSON.stringify([{ id: 'new', title: '新任务' }]));
+  const restored = await manager.restore(point.id);
+  assert.ok(!restored.restoredFiles.includes('alarms.json'));
+  const tasks = JSON.parse(await fsp.readFile(path.join(dataDir, 'tasks.json'), 'utf8'));
+  assert.equal(tasks[0].id, 't1');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('导出→导入→恢复 roundtrip 含 alarms.json', async () => {
+  const { root, dataDir, backupDir } = await setup();
+  const manager = createBackupManager({ dataDir, backupDir, appVersion: '2.11.0' });
+  const point = await manager.beforeWrite('first');
+  const out = await manager.exportBundle(point.id, { includeSecrets: true });
+  const bundle = JSON.parse(out.text);
+  assert.equal(bundle.files.alarms.alarms[0].id, 'a1');
+  assert.ok(bundle.checksums.alarms, '导出包应含 alarms 校验和');
+  await fsp.writeFile(path.join(dataDir, 'alarms.json'), JSON.stringify({ version: 1, alarms: [] }));
+  const parsed = await manager.importBundle(out.text);
+  await manager.restoreBundle(parsed.bundle);
+  const back = JSON.parse(await fsp.readFile(path.join(dataDir, 'alarms.json'), 'utf8'));
+  assert.equal(back.alarms[0].id, 'a1');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('旧导出包缺少 alarms 时仍可导入并恢复', async () => {
+  const { root, dataDir, backupDir } = await setup();
+  const manager = createBackupManager({ dataDir, backupDir, appVersion: '2.11.0' });
+  const files = {
+    tasks: [{ id: 't1', title: '任务一' }],
+    dailyLogs: {},
+    settings: { syncCode: '', serverUrl: '' },
+    syncmeta: {}
+  };
+  const checksums = {};
+  Object.keys(files).forEach((key) => { checksums[key] = manager.checksumOf(files[key]); });
+  const text = JSON.stringify({ format: 'lightframe-backup', formatVersion: 1, files, checksums });
+  const parsed = await manager.importBundle(text);
   await manager.restoreBundle(parsed.bundle);
   const tasks = JSON.parse(await fsp.readFile(path.join(dataDir, 'tasks.json'), 'utf8'));
   assert.equal(tasks[0].id, 't1');

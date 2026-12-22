@@ -140,6 +140,21 @@ test('init: 列表按钮按 data-id 分派补发/忽略/贪睡/删除', async ()
   assert.deepEqual(h.calls[2], ['snooze', 'p1', 5]);
 });
 
+test('render: 不依赖 getD 的命名属性，只经 document.getElementById 取元素', () => {
+  const D = {};
+  IDS.forEach((id) => { D[id] = fakeNode(); });
+  const bridge = { onState: () => {}, list: async () => ({ pending: [], history: [], missed: [] }) };
+  const document = { getElementById: (id) => D[id], createElement: (tag) => fakeNode(tag) };
+  // 回归：getD 返回没有 id 键的对象（真实 document 的命名属性不可依赖）
+  const view = createAlarmView({ getD: () => ({}), bridge, document, now: () => NOW });
+  view.render({
+    pending: [{ id: 'p1', message: '抢票', at: NOW + 60000, advanceMin: 0, snoozedUntil: 0 }],
+    history: [], missed: []
+  });
+  assert.equal(D['alarm-pending-list'].children.length, 1);
+  assert.match(textOf(D['alarm-pending-list'].children[0]), /抢票/);
+});
+
 test('init: IPC 拒绝时不抛出、记录警告并提示状态', async () => {
   const warnings = [];
   const origWarn = console.warn;

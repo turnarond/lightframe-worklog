@@ -17,11 +17,15 @@ function fmtTime(ts) {
 }
 
 export function createAlarmView({ getD, bridge, document, now }) {
-  const D = getD();
+  const doc = document || (getD ? getD() : null);
   const clock = now || function () { return Date.now(); };
 
+  // 统一经注入的 document 按 id 取元素：真实页面上 document 没有 id→元素的命名属性。
+  function byId(id) { return doc.getElementById(id); }
+
   function setStatus(text) {
-    if (D['alarm-status']) D['alarm-status'].textContent = text || '';
+    const node = byId('alarm-status');
+    if (node) node.textContent = text || '';
   }
 
   // IPC 统一兜底：失败记录警告并把可读原因写到状态区，避免未处理拒绝导致小窗白屏。
@@ -50,7 +54,7 @@ export function createAlarmView({ getD, bridge, document, now }) {
   }
 
   function fillList(id, rows, emptyText) {
-    const list = D[id];
+    const list = byId(id);
     if (!list) return;
     if (rows.length) {
       list.replaceChildren.apply(list, rows);
@@ -104,7 +108,8 @@ export function createAlarmView({ getD, bridge, document, now }) {
     const pending = Array.isArray(s.pending) ? s.pending : [];
     const history = Array.isArray(s.history) ? s.history : [];
     const missed = Array.isArray(s.missed) ? s.missed : [];
-    if (D['alarm-missed']) D['alarm-missed'].hidden = missed.length === 0;
+    const missedSection = byId('alarm-missed');
+    if (missedSection) missedSection.hidden = missed.length === 0;
     fillList('alarm-missed-list', missed.map(missedRow), '');
     fillList('alarm-pending-list', pending.map(pendingRow), '暂无待触发闹钟');
     fillList('alarm-history-list', history.map(historyRow), '暂无历史');
@@ -117,7 +122,7 @@ export function createAlarmView({ getD, bridge, document, now }) {
   }
 
   function bindList(id, actions) {
-    const list = document.getElementById(id);
+    const list = byId(id);
     if (!list) return;
     list.addEventListener('click', function (event) {
       const target = event && event.target;
@@ -130,17 +135,21 @@ export function createAlarmView({ getD, bridge, document, now }) {
 
   async function submit(event) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
-    const date = D['alarm-date'] ? D['alarm-date'].value : '';
-    const time = D['alarm-time'] ? D['alarm-time'].value : '';
-    const message = String(D['alarm-message'] ? D['alarm-message'].value : '').trim();
-    const advanceMin = Number(D['alarm-advance'] ? D['alarm-advance'].value : 0) || 0;
+    const dateEl = byId('alarm-date');
+    const timeEl = byId('alarm-time');
+    const msgEl = byId('alarm-message');
+    const advanceEl = byId('alarm-advance');
+    const date = dateEl ? dateEl.value : '';
+    const time = timeEl ? timeEl.value : '';
+    const message = String(msgEl ? msgEl.value : '').trim();
+    const advanceMin = Number(advanceEl ? advanceEl.value : 0) || 0;
     const at = new Date(date + 'T' + time).getTime();
     if (!message) { setStatus('先写提醒的事由'); return; }
     if (!Number.isFinite(at)) { setStatus('请选择日期和时间'); return; }
     const r = await safe(() => bridge.add({ message: message, at: at, advanceMin: advanceMin }), '添加失败');
     if (!r.ok) return;
     if (r.data) render(r.data);
-    if (D['alarm-message']) D['alarm-message'].value = '';
+    if (msgEl) msgEl.value = '';
     setStatus('已添加');
   }
 

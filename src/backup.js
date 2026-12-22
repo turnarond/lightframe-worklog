@@ -5,9 +5,11 @@ const fsp = fs.promises;
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const DATA_FILES = ['tasks.json', 'dailyLogs.json', 'settings.json', 'syncmeta.json'];
+const DATA_FILES = ['tasks.json', 'dailyLogs.json', 'settings.json', 'syncmeta.json', 'alarms.json'];
 // syncmeta 只是同步游标/时间，不参与去重；否则每 30s 心跳会冲掉最近 10 份业务快照
-const HASH_FILES = ['tasks.json', 'dailyLogs.json', 'settings.json'];
+const HASH_FILES = ['tasks.json', 'dailyLogs.json', 'settings.json', 'alarms.json'];
+// 后来才纳入的数据文件：旧恢复点/旧导出包没有它们时按缺失跳过，保持向后兼容
+const OPTIONAL_DATA_FILES = ['alarms.json'];
 
 function shouldAutoBackup(settings) {
   return !(settings && settings.backup && settings.backup.enabled === false);
@@ -244,6 +246,8 @@ function createBackupManager(options) {
     for (const name of DATA_FILES) {
       const expected = meta.files[name];
       if (!expected || typeof expected.sha256 !== 'string') {
+        // 旧恢复点没有后来才纳入的文件（如 alarms.json）：跳过，不阻断恢复
+        if (OPTIONAL_DATA_FILES.includes(name)) continue;
         throw new Error('恢复点缺少 ' + name + ' 校验信息');
       }
       const text = await fsp.readFile(path.join(dir, name), 'utf8');
@@ -267,12 +271,19 @@ function createBackupManager(options) {
   async function restoreSet(id) {
     const { dir } = await readMeta(id);
     const pre = await beforeWrite('pre-restore');
-    const files = ['tasks.json', 'dailyLogs.json', 'settings.json'];
+    const files = ['tasks.json', 'dailyLogs.json', 'settings.json', 'alarms.json'];
     const originals = {};
     const restored = [];
     try {
       for (const name of files) {
-        const text = await fsp.readFile(path.join(dir, name), 'utf8');
+        let text;
+        try {
+          text = await fsp.readFile(path.join(dir, name), 'utf8');
+        } catch (e) {
+          // 旧恢复点没有后来才纳入的文件：跳过，保留现有数据
+          if (OPTIONAL_DATA_FILES.includes(name) && e.code === 'ENOENT') continue;
+          throw e;
+        }
         JSON.parse(text); // 恢复点损坏时先失败，不覆盖现有数据
         const target = path.join(dataDir, name);
         originals[name] = await fsp.readFile(target, 'utf8').catch(() => null);
@@ -293,11 +304,14 @@ function createBackupManager(options) {
   async function exportBundle(id, opts) {
     const includeSecrets = !!(opts && opts.includeSecrets);
     const { dir, meta } = await readMeta(id);
+    // 旧恢复点可能没有 alarms.json：导出为空列表，保持包结构统一
+    const alarmsText = await readIfExists(path.join(dir, 'alarms.json'));
     const files = {
       tasks: JSON.parse(await fsp.readFile(path.join(dir, 'tasks.json'), 'utf8')),
       dailyLogs: JSON.parse(await fsp.readFile(path.join(dir, 'dailyLogs.json'), 'utf8')),
       settings: maskSettings(await fsp.readFile(path.join(dir, 'settings.json'), 'utf8'), includeSecrets),
-      syncmeta: JSON.parse(await fsp.readFile(path.join(dir, 'syncmeta.json'), 'utf8'))
+      syncmeta: JSON.parse(await fsp.readFile(path.join(dir, 'syncmeta.json'), 'utf8')),
+      alarms: alarmsText === null || alarmsText === 'null' ? { version: 1, alarms: [] } : JSON.parse(alarmsText)
     };
     const checksums = {};
     Object.keys(files).forEach((key) => { checksums[key] = checksumOf(files[key]); });
@@ -325,14 +339,23 @@ function createBackupManager(options) {
         throw new Error(key + ' 必须是对象');
       }
     }
+    // alarms 为后加字段：旧导出包可以没有，存在时必须是对象
+    if (bundle.files.alarms !== undefined &&
+      (!bundle.files.alarms || typeof bundle.files.alarms !== 'object' || Array.isArray(bundle.files.alarms))) {
+      throw new Error('alarms 必须是对象');
+    }
     if (!bundle.checksums || typeof bundle.checksums !== 'object') throw new Error('备份缺少 checksums');
   }
 
   async function importBundle(text) {
     const bundle = JSON.parse(text);
     assertBundleShape(bundle);
-    for (const key of ['tasks', 'dailyLogs', 'settings', 'syncmeta']) {
-      if (!(key in bundle.files)) throw new Error('备份缺少 ' + key);
+    for (const key of ['tasks', 'dailyLogs', 'settings', 'syncmeta', 'alarms']) {
+      if (!(key in bundle.files)) {
+        // 旧导出包不含 alarms：允许导入，恢复时跳过
+        if (key === 'alarms') continue;
+        throw new Error('备份缺少 ' + key);
+      }
       if (checksumOf(bundle.files[key]) !== bundle.checksums[key]) {
         throw new Error(key + ' 校验失败');
       }
@@ -355,6 +378,8 @@ function createBackupManager(options) {
       ['dailyLogs.json', bundle.files.dailyLogs],
       ['settings.json', bundle.files.settings]
     ];
+    // 旧导出包没有 alarms：跳过而不是写空，避免误清空现有闹钟
+    if (bundle.files.alarms !== undefined) writes.push(['alarms.json', bundle.files.alarms]);
     const originals = {};
     const done = [];
     try {
