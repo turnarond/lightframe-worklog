@@ -310,6 +310,21 @@ test('节假日：未选日期不添加、不持久化', async () => {
   assert.ok(!calls.includes('persist'));
 });
 
+test('节假日：开关切换写回设置、持久化、重绘列表并刷新挂件', async () => {
+  const { view, D, state, calls } = make();
+  state.settings.holidays = { enabled: true, overrides: [{ date: '2025-01-01', type: 'holiday' }] };
+  view.renderSettings();
+  const before = D['set-holiday-list'].children[0];
+  D['set-holidays-enabled'].checked = false;
+  await D['set-holidays-enabled'].onchange();
+  assert.equal(state.settings.holidays.enabled, false);
+  assert.equal(calls.filter((c) => c === 'persist').length, 1);
+  assert.ok(calls.includes('renderWidget'));
+  assert.equal(D['set-holidays-enabled'].checked, false);
+  assert.equal(D['set-holiday-list'].children.length, 1);
+  assert.notEqual(D['set-holiday-list'].children[0], before); // 列表确实重绘
+});
+
 test('节假日：开关保存失败回滚勾选并提示', async () => {
   const h = make({ persistSettings: async () => false });
   h.state.settings.holidays = { enabled: true, overrides: [] };
