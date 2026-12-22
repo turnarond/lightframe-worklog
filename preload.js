@@ -76,6 +76,22 @@ contextBridge.exposeInMainWorld('api', {
     }
   },
 
+  // 闹钟提醒
+  alarms: {
+    list: function () { return ipcRenderer.invoke('alarms:list'); },
+    add: function (input) { return ipcRenderer.invoke('alarms:add', input); },
+    remove: function (id) { return ipcRenderer.invoke('alarms:remove', id); },
+    snooze: function (id, minutes) { return ipcRenderer.invoke('alarms:snooze', { id: id, minutes: minutes }); },
+    resend: function (id) { return ipcRenderer.invoke('alarms:resend', id); },
+    dismiss: function (id) { return ipcRenderer.invoke('alarms:dismiss', id); },
+    onState: function (cb) {
+      if (typeof cb !== 'function') return function () {};
+      const handler = function (_e, payload) { cb(payload); };
+      ipcRenderer.on('alarms:state', handler);
+      return function () { ipcRenderer.removeListener('alarms:state', handler); };
+    }
+  },
+
   // 天气挂件
   weather: {
     get: function () { return ipcRenderer.invoke('weather:get'); },
