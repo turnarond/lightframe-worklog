@@ -226,6 +226,9 @@
 .dp-day.muted { color: var(--ink-soft); }
 .dp-day.today { box-shadow: inset 0 0 0 1.5px var(--accent-soft); font-weight: 700; }
 .dp-day.sel { background: var(--accent-ink); color: #fff; font-weight: 700; }
+/* 休班标记：官方假日红、调休上班绿；选中格保留反白样式 */
+.dp-day.is-holiday:not(.sel) { color: #a63a2b; }
+.dp-day.is-makeup:not(.sel) { color: #2f6f4f; }
 .dp-foot { display: flex; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-soft); }
 .dp-soft {
   flex: 1; padding: 5px 0; border: 1px solid var(--line); border-radius: 7px;

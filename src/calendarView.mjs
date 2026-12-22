@@ -2,6 +2,7 @@
 // 依赖由 appShell 注入；不 import 其它视图模块。
 
 import { requireDeps } from './requireDeps.mjs';
+import { createHolidayCalendar } from './holidays.mjs';
 
 const CALENDAR_DEPS = ['getState', 'D', 'TM', 'el', 'clear', 'pad2', 'mmdd', 'document', 'window',
   'renderWidget', 'setViewDay', 'switchTab', 'openNewTask'];
@@ -90,8 +91,12 @@ export function createCalendarView(deps) {
     function paint() {
       title.textContent = vy + ' 年 ' + vm + ' 月';
       clear(grid);
+      const cal = createHolidayCalendar(getState().settings.holidays);
       monthCellsMonFirst(vy, vm).forEach(function (cell) {
         const b = el('button', { type: 'button', class: 'dp-day' + (cell.inMonth ? '' : ' muted'), text: String(cell.day) });
+        const t = cal.dayType(cell.dateStr);
+        if (t === 'holiday') b.classList.add('is-holiday');
+        else if (t === 'makeup') b.classList.add('is-makeup');
         if (cell.isToday) b.classList.add('today');
         if (cell.dateStr === currentISO) b.classList.add('sel');
         b.addEventListener('click', function () { onPick(cell.dateStr); closeDatePopover(); });
@@ -178,6 +183,7 @@ export function createCalendarView(deps) {
       }
     }
     clear(grid);
+    const cal = createHolidayCalendar(state.settings.holidays);
 
     const countsCache = {};
     function countsFor(dateStr) {
@@ -194,6 +200,9 @@ export function createCalendarView(deps) {
         type: 'button',
         class: 'w-cell' + (o.muted ? ' muted' : '') + (o.today ? ' today' : '') + (o.sel ? ' sel' : '')
       });
+      const t = cal.dayType(dateStr);
+      if (t === 'holiday') cell.classList.add('is-holiday');
+      else if (t === 'makeup') cell.classList.add('is-makeup');
       cell.textContent = o.day;
       cell.title = '单击查看这一天 · 双击新建任务';
       cell.setAttribute('aria-label',

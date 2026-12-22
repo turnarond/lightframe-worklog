@@ -3,26 +3,59 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createCalendarView } = require('./calendarView.mjs');
 
-function make() {
+function node() {
+  const n = {
+    className: '', textContent: '', hidden: false, children: [], style: {}, attrs: {},
+    appendChild(c) { n.children.push(c); return c; },
+    addEventListener() {},
+    setAttribute(k, v) { n.attrs[k] = v; },
+    getBoundingClientRect() { return { bottom: 100, top: 80, left: 20 }; }
+  };
+  n.classList = {
+    add(c) { n.className = n.className ? n.className + ' ' + c : c; },
+    toggle(c, force) {
+      const has = n.className.split(/\s+/).indexOf(c) >= 0;
+      const on = force === undefined ? !has : !!force;
+      if (on && !has) n.className = n.className ? n.className + ' ' + c : c;
+      if (!on && has) n.className = n.className.split(/\s+/).filter((x) => x && x !== c).join(' ');
+    }
+  };
+  return n;
+}
+
+function make(opts) {
+  const o = opts || {};
   const state = {
     calMonth: 12, calYear: 2026, weekAnchor: '2026-12-10', today: '2026-12-10',
     tasks: [], viewDay: '2026-12-10', tab: 'task',
-    settings: { widget: { expanded: false } }
+    settings: { widget: { expanded: false }, holidays: { enabled: true, overrides: [] } }
   };
   const calls = [];
+  const grid = node();
+  const body = node();
   const view = createCalendarView({
     getState: () => state,
-    D: {},
+    D: { 'w-cal-grid': grid },
     TM: {
-      monthGridMon: () => [{ dateStr: '2026-12-01', day: 1, inMonth: true, isToday: false }],
+      monthGridMon: o.monthCells
+        ? () => o.monthCells
+        : () => [{ dateStr: '2026-12-01', day: 1, inMonth: true, isToday: false }],
       countsByDate: () => ({})
     },
-    el: () => ({ appendChild() {}, addEventListener() {}, classList: { add() {}, toggle() {} }, setAttribute() {}, style: {} }),
-    clear: () => {},
+    el: (tag, attrs) => {
+      const n = node();
+      if (attrs) Object.keys(attrs).forEach((k) => {
+        if (k === 'class') n.className = attrs[k];
+        else if (k === 'text') n.textContent = attrs[k];
+        else n[k] = attrs[k];
+      });
+      return n;
+    },
+    clear: (n) => { n.children = []; },
     pad2: (n) => String(n).padStart(2, '0'),
     mmdd: (s) => String(s).slice(5),
     document: {
-      body: { appendChild() {} },
+      body,
       addEventListener() {}, removeEventListener() {}
     },
     window: { innerHeight: 800, innerWidth: 600 },
@@ -31,7 +64,7 @@ function make() {
     switchTab: (t) => calls.push('tab:' + t),
     openNewTask: (d) => calls.push('new:' + d)
   });
-  return { view, state, calls };
+  return { view, state, calls, grid, body };
 }
 
 test('weekDates: 周一起始，跨月/跨年正确', () => {
@@ -88,4 +121,45 @@ test('monthCellsMonFirst: 优先用周一网格，缺失时回退', () => {
 
 test('calendarView: 缺少依赖时抛出明确错误', () => {
   assert.throws(() => createCalendarView({}), /calendarView 缺少依赖: getState/);
+});
+
+// 2026-10 官方数据：10-01 国庆假日、10-10 国庆调休上班、10-11 普通周末、10-14 普通工作日；
+// 2026-09-27 为中秋假日（相邻月 muted 格）。
+function holidayCells() {
+  return [
+    { dateStr: '2026-09-27', day: 27, inMonth: false, isToday: false },
+    { dateStr: '2026-10-01', day: 1, inMonth: true, isToday: false },
+    { dateStr: '2026-10-10', day: 10, inMonth: true, isToday: false },
+    { dateStr: '2026-10-11', day: 11, inMonth: true, isToday: false },
+    { dateStr: '2026-10-14', day: 14, inMonth: true, isToday: false }
+  ];
+}
+
+test('renderWidgetCalendar: 迷你月历标记官方假日与调休（含相邻月 muted 格）', () => {
+  const { view, state, grid } = make({ monthCells: holidayCells() });
+  state.settings.widget.expanded = true;
+  state.calYear = 2026;
+  state.calMonth = 10;
+  view.renderWidgetCalendar();
+  assert.equal(grid.children.length, 5);
+  assert.match(grid.children[0].className, /\bmuted\b/);
+  assert.match(grid.children[0].className, /\bis-holiday\b/);
+  assert.match(grid.children[1].className, /\bis-holiday\b/);
+  assert.match(grid.children[2].className, /\bis-makeup\b/);
+  assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
+  assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
+});
+
+test('openDatePopover: 日期弹层标记官方假日与调休', () => {
+  const { view, body } = make({ monthCells: holidayCells() });
+  view.openDatePopover(node(), '2026-10-14', () => {});
+  const pop = body.children[0];
+  const grid = pop.children[2]; // head, week, grid, foot
+  assert.equal(grid.children.length, 5);
+  assert.match(grid.children[0].className, /\bis-holiday\b/);
+  assert.match(grid.children[1].className, /\bis-holiday\b/);
+  assert.match(grid.children[2].className, /\bis-makeup\b/);
+  assert.doesNotMatch(grid.children[3].className, /is-holiday|is-makeup/);
+  assert.match(grid.children[4].className, /\bsel\b/);
+  assert.doesNotMatch(grid.children[4].className, /is-holiday|is-makeup/);
 });

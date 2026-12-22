@@ -162,6 +162,9 @@ body:not(.expanded).has-daily-nudge .w-today { flex: none; }
 /* 收起态点选的日期高亮 */
 .w-cell.sel { box-shadow: inset 0 0 0 2px var(--accent-deep); }
 .w-cell.sel:not(.today) { background: var(--accent-tint); }
+/* 休班标记：官方假日红、调休上班绿；今天格保留反白样式 */
+.w-cell.is-holiday:not(.today) { color: #a63a2b; }
+.w-cell.is-makeup:not(.today) { color: #2f6f4f; }
 
 .w-today { margin-top: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .w-today-h {
