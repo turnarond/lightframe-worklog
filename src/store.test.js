@@ -638,6 +638,32 @@ test('闹钟 store: 保存往返并裁剪历史与待触发上限', async () => 
   assert.equal(data.alarms.find((a) => a.id === 'd24'), undefined, '最旧历史被裁剪');
 });
 
+test('闹钟 store: done 与 missed 分开裁剪，missed 不被 done 的历史上限挤掉', async () => {
+  const file = path.join(tmpDir(), 'alarms.json');
+  const store = S.createAlarmStore(file);
+  const now = Date.now();
+  const done = [];
+  for (let i = 0; i < 20; i++) done.push({ id: 'd' + i, message: 'm', at: now - i * 1000, advanceMin: 0, status: 'done', snoozedUntil: 0, firedAt: now - i * 1000, createdAt: i });
+  const missed = [{ id: 'm1', message: '错过的', at: now + 5000, advanceMin: 0, status: 'missed', snoozedUntil: 0, firedAt: 0, createdAt: 100 }];
+  await store.save(done.concat(missed));
+  const data = await store.load();
+  assert.equal(data.alarms.filter((a) => a.status === 'done').length, 20);
+  assert.ok(data.alarms.find((a) => a.id === 'm1'), 'missed 不被 done 的历史上限挤掉（firedAt=0 不再最先被丢）');
+});
+
+test('闹钟 store: missed 单独上限 20，超出时裁剪最旧', async () => {
+  const file = path.join(tmpDir(), 'alarms.json');
+  const store = S.createAlarmStore(file);
+  const now = Date.now();
+  const missed = [];
+  for (let i = 0; i < 25; i++) missed.push({ id: 'm' + i, message: 'm', at: now + i * 1000, advanceMin: 0, status: 'missed', snoozedUntil: 0, firedAt: 0, createdAt: i });
+  await store.save(missed);
+  const data = await store.load();
+  assert.equal(data.alarms.length, 20);
+  assert.equal(data.alarms.find((a) => a.id === 'm0'), undefined, '最旧 missed 被裁剪');
+  assert.ok(data.alarms.find((a) => a.id === 'm24'), '最新 missed 保留');
+});
+
 test('闹钟 store: 损坏文件降级为空', async () => {
   const file = path.join(tmpDir(), 'alarms.json');
   writeRaw(file, '{ 不是 JSON');

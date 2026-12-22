@@ -421,6 +421,7 @@ function createFocusStore(filePath, options) {
 
 const ALARM_MAX_PENDING = 50;
 const ALARM_MAX_HISTORY = 20;
+const ALARM_MAX_MISSED = 20;
 
 function normalizeAlarms(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.alarms)) return [];
@@ -430,13 +431,17 @@ function normalizeAlarms(raw) {
   const pending = valid.filter(function (a) { return a.status === 'pending'; })
     .sort(function (a, b) { return a.at - b.at; })
     .slice(-ALARM_MAX_PENDING);
-  const history = valid.filter(function (a) { return a.status !== 'pending'; })
+  // missed 单独计量：firedAt 恒为 0，若与 done 共用历史上限会永远最先被丢。
+  const missed = valid.filter(function (a) { return a.status === 'missed'; })
+    .sort(function (a, b) { return a.at - b.at; })
+    .slice(-ALARM_MAX_MISSED);
+  const history = valid.filter(function (a) { return a.status !== 'pending' && a.status !== 'missed'; })
     .sort(function (a, b) { return (a.firedAt || 0) - (b.firedAt || 0); })
     .slice(-ALARM_MAX_HISTORY);
-  return pending.concat(history);
+  return pending.concat(history, missed);
 }
 
-/** 闹钟存储：待触发 ≤50、历史 20 条；损坏降级为空。 */
+/** 闹钟存储：待触发 ≤50、历史 20 条、错过 20 条；损坏降级为空。 */
 function createAlarmStore(filePath, options) {
   const beforeWrite = withHook(options);
   return {
