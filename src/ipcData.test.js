@@ -53,6 +53,25 @@ test('tasks:save: 校验写入、更新缓存、落盘、标记 dirty', async ()
   assert.ok(calls.includes('dirty:tasks'));
 });
 
+test('settings:save: 并发保存时，先失败的保存不得回滚覆盖后一次保存', async () => {
+  let rejectFirst;
+  let call = 0;
+  const h = harness({
+    persistSettingsStrict: async () => {
+      call++;
+      if (call === 1) await new Promise((_res, reject) => { rejectFirst = reject; });
+    }
+  });
+  const save = h.handlers['settings:save'];
+  const first = save({}, { hotkey: 'A' });      // 卡在第一次落盘
+  const second = save({}, { hotkey: 'B' });     // 并发进来
+  await new Promise((r) => setImmediate(r));    // 让第一次保存启动并卡在落盘
+  rejectFirst(new Error('disk full'));
+  await assert.rejects(first, /disk full/);
+  await second;
+  assert.equal(h.state.settings.hotkey, 'B', '最终内存必须是第二次保存的结果，不得被第一次的回滚覆盖');
+});
+
 test('tasks:save: 非数组入参转空数组', async () => {
   const { handlers, state } = harness();
   await handlers['tasks:save']({}, null);

@@ -38,7 +38,10 @@ export function registerDataIpc({
     return getSettings();
   });
 
-  ipcMain.handle('settings:save', async function (_event, next) {
+  // 设置保存串行化：并发保存时，先失败的保存的回滚不得覆盖后一次保存
+  let settingsSaveQueue = Promise.resolve();
+
+  function saveSettings(next) {
     assertWritable('settings');
     const previous = getSettings();
     const merged = Object.assign({}, previous, next || {});
@@ -52,16 +55,24 @@ export function registerDataIpc({
     merged.widget = Object.assign({}, merged.widget || {});
     delete merged.widget.clickThrough;
     setSettings(merged);
-    try {
-      await persistSettingsStrict();
-    } catch (err) {
+    return persistSettingsStrict().then(function () {
+      applyAllSettings();
+      if (onSettingsSaved) onSettingsSaved();
+      const bridge = getSyncBridge();
+      if (bridge) bridge.markDirty('prefs');
+      return getSettings();
+    }, function (err) {
       setSettings(previous);
       throw err;
-    }
-    applyAllSettings();
-    if (onSettingsSaved) onSettingsSaved();
-    const bridge = getSyncBridge();
-    if (bridge) bridge.markDirty('prefs');
-    return getSettings();
+    });
+  }
+
+  ipcMain.handle('settings:save', function (_event, next) {
+    const run = settingsSaveQueue.then(
+      function () { return saveSettings(next); },
+      function () { return saveSettings(next); }
+    );
+    settingsSaveQueue = run.catch(function () {});
+    return run;
   });
 }
