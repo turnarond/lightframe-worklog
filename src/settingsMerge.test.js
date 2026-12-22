@@ -82,3 +82,10 @@ test('mergeSettings: morningReminder 默认 true、保留 false、非布尔回�
   assert.equal(M.mergeSettings({ morningReminder: 'yes' }, defaults).morningReminder, true);
   assert.notEqual(M.mergeSettings({ morningReminder: false }, defaults).morningReminder, undefined);
 });
+
+test('holidays 经渲染层白名单合并不丢失', () => {
+  const merged = M.mergeSettings({ holidays: { enabled: false, overrides: [{ date: '2025-01-01', type: 'holiday' }] } }, defaults);
+  assert.equal(merged.holidays.enabled, false);
+  assert.equal(merged.holidays.overrides.length, 1);
+  assert.deepEqual(M.mergeSettings({}, defaults).holidays, { enabled: true, overrides: [] });
+});

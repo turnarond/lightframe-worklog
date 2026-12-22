@@ -70,7 +70,7 @@ import { createAppInit } from './appInit.mjs';
     closeToTray: true,
     morningReminder: true,
     hotkey: 'Ctrl+Shift+Space',
-    weeklyPlans: {},
+    weeklyPlans: {}, holidays: { enabled: true, overrides: [] },
     syncCode: '',
     serverUrl: '',
     widget: {

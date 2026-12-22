@@ -45,6 +45,12 @@ export function mergeSettings(raw, defaults) {
       clipboardPrefill: source.capture && typeof source.capture.clipboardPrefill === 'boolean'
         ? source.capture.clipboardPrefill : false
     },
+    holidays: {
+      enabled: source.holidays && typeof source.holidays.enabled === 'boolean'
+        ? source.holidays.enabled : true,
+      overrides: source.holidays && Array.isArray(source.holidays.overrides)
+        ? source.holidays.overrides : []
+    },
     widget: widget
   };
 }

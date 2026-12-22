@@ -613,3 +613,12 @@ test('DEFAULT_SETTINGS 包含天气配置且默认关闭', async () => {
   assert.equal(loaded.weather.enabled, true);
   assert.equal(loaded.weather.city, '');
 });
+
+test('DEFAULT_SETTINGS 包含节假日配置（旧文件补齐、部分字段深合并）', async () => {
+  assert.deepEqual(S.DEFAULT_SETTINGS.holidays, { enabled: true, overrides: [] });
+  const file = path.join(tmpDir(), 'settings.json');
+  writeRaw(file, JSON.stringify({ holidays: { overrides: [{ date: '2025-01-01', type: 'makeup' }] } }));
+  const loaded = await S.createSettingsStore(file).load();
+  assert.equal(loaded.holidays.enabled, true);
+  assert.deepEqual(loaded.holidays.overrides, [{ date: '2025-01-01', type: 'makeup' }]);
+});
